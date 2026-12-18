@@ -1,14 +1,33 @@
-# Windows acilisinda G510 altin ekranini baslatan kisayolu olusturur.
+# Windows acilisinda G510 altin ekranini ve RSS sunucusunu baslatan kisayollari
+# olusturur ve ikisini hemen baslatir.
 # Calistirma:  powershell -ExecutionPolicy Bypass -File baslangica_ekle.ps1
 $klasor = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pythonw = Join-Path (Split-Path -Parent (Get-Command python).Source) "pythonw.exe"
-$kisayol = Join-Path ([Environment]::GetFolderPath("Startup")) "G510 Altin Ekrani.lnk"
-
+$baslangic = [Environment]::GetFolderPath("Startup")
 $sh = New-Object -ComObject WScript.Shell
-$l = $sh.CreateShortcut($kisayol)
-$l.TargetPath = $pythonw
-$l.Arguments = '"' + (Join-Path $klasor "g510_ekran.py") + '"'
-$l.WorkingDirectory = $klasor
-$l.Description = "G510 LCD - Dunya Katilim fiyatlari"
-$l.Save()
-Write-Host "Kisayol olusturuldu: $kisayol"
+
+$programlar = @(
+    @{ Ad = "G510 Altin Ekrani"; Betik = "g510_ekran.py"; Aciklama = "G510 LCD - Dunya Katilim fiyatlari" },
+    @{ Ad = "G510 Fiyat RSS";    Betik = "g510_rss.py";   Aciklama = "Fiyat RSS sunucusu (127.0.0.1:8765)" }
+)
+
+foreach ($p in $programlar) {
+    $yol = Join-Path $baslangic ($p.Ad + ".lnk")
+    $l = $sh.CreateShortcut($yol)
+    $l.TargetPath = $pythonw
+    $l.Arguments = '"' + (Join-Path $klasor $p.Betik) + '"'
+    $l.WorkingDirectory = $klasor
+    $l.Description = $p.Aciklama
+    $l.Save()
+    Write-Host "Kisayol: $yol"
+
+    # zaten calisiyorsa ikinci kopyayi acma
+    $calisiyor = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+        Where-Object { $_.CommandLine -like ("*" + $p.Betik + "*") }
+    if (-not $calisiyor) {
+        Start-Process $yol
+        Write-Host "Baslatildi: $($p.Ad)"
+    } else {
+        Write-Host "Zaten calisiyor: $($p.Ad)"
+    }
+}
