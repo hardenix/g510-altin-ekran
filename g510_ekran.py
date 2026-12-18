@@ -385,8 +385,9 @@ def main():
     lcd.LogiLcdMonoSetBackground.restype = ctypes.c_bool
     lcd.LogiLcdIsButtonPressed.argtypes = [ctypes.c_int]
     lcd.LogiLcdIsButtonPressed.restype = ctypes.c_bool
-    if not lcd.LogiLcdInit("Dunya Katilim Fiyatlar", 1):
-        raise SystemExit("LCD baslatilamadi. Logitech Gaming Software acik mi?")
+    # Windows acilisinda Logitech Gaming Software gec acilabilir: hazir olana kadar bekle
+    while not lcd.LogiLcdInit("Dunya Katilim Fiyatlar", 1):
+        time.sleep(10)
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
     SAYFA_SAYISI = 3
     sayfa, sayfa_zaman, elle_zaman = 0, time.time(), 0.0
