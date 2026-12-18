@@ -183,6 +183,33 @@ def gecmis_yukle():
     return {"tarih": bugun, "noktalar": {}}
 
 
+GITHUB_VERI = "https://raw.githubusercontent.com/hardenix/g510-altin-ekran/main/veri/{}.json"
+GITHUB_SN = 600  # GitHub kayitlarini en fazla 10 dakikada bir oku
+_github_son = [0.0]
+
+
+def github_birlestir(g):
+    """Bilgisayar kapaliyken GitHub'in topladigi fiyatlari yerel gecmise katar."""
+    if time.time() - _github_son[0] < GITHUB_SN:
+        return
+    _github_son[0] = time.time()
+    try:
+        req = urllib.request.Request(GITHUB_VERI.format(g["tarih"]),
+                                     headers={"User-Agent": "g510-ekran"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            uzak = json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return  # internet / GitHub yoksa yerel kayitlarla devam
+    for kod, uzak_noktalar in uzak.get("noktalar", {}).items():
+        hepsi = sorted(g["noktalar"].get(kod, []) + uzak_noktalar)
+        temiz = []
+        for n in hepsi:  # 60 sn icindeki ayni olcumleri tekille
+            if temiz and n[0] - temiz[-1][0] < 60:
+                continue
+            temiz.append(n)
+        g["noktalar"][kod] = temiz
+
+
 def gecmise_ekle(g, fiyatlar):
     bugun = datetime.now().strftime("%Y-%m-%d")
     if g["tarih"] != bugun:  # gun degisti: yeni acilis
@@ -191,6 +218,7 @@ def gecmise_ekle(g, fiyatlar):
     simdi = int(time.time())
     for kod, (_, satis, _) in fiyatlar.items():
         g["noktalar"].setdefault(kod, []).append([simdi, sayi(satis)])
+    github_birlestir(g)
     with open(GECMIS_DOSYA, "w", encoding="utf-8") as f:
         json.dump(g, f)
 
