@@ -427,38 +427,40 @@ def _foto_bitmap(yol, kutu, gw, gh):
     return [1 if v else 0 for v in im.convert("1").convert("L").tobytes()]  # Floyd-Steinberg tarama
 
 
-def ciz_foto():
-    e = Ekran()
+def foto_listesi():
     try:
-        dosyalar = sorted(f for f in os.listdir(FOTO_KLASOR)
-                          if f.lower().endswith((".jpg", ".jpeg", ".png")))
+        return sorted(f for f in os.listdir(FOTO_KLASOR)
+                      if f.lower().endswith((".jpg", ".jpeg", ".png")))
     except OSError:
-        dosyalar = []
+        return []
+
+
+def ciz_foto(sira=0):
+    """Tek fotografi ekranin tam yuksekligine sigdirip ortalar."""
+    e = Ekran()
+    dosyalar = foto_listesi()
     if not dosyalar:
-        e.yaz(W // 2 - 30, 18, "FOTOGRAF YOK")
+        e.yaz(W // 2 - 22, 18, "FOTOGRAF YOK")
         return e
-    if _foto_onbellek.get("liste") != dosyalar:
-        liste = dosyalar
+    f = dosyalar[sira % len(dosyalar)]
+    if f not in _foto_onbellek:
         try:
             kirp = json.load(open(os.path.join(FOTO_KLASOR, "kirp.json"), encoding="utf-8"))
         except (OSError, ValueError):
             kirp = {}
-        dosyalar = dosyalar[:2]
-        n = len(dosyalar)
-        gw = (W - (n - 1) * 2) // n
-        parcalar = []
-        for i, f in enumerate(dosyalar):
-            try:
-                parcalar.append((i * (gw + 2), gw,
-                                 _foto_bitmap(os.path.join(FOTO_KLASOR, f), kirp.get(f), gw, H)))
-            except Exception:
-                pass
-        _foto_onbellek.update(liste=liste, parcalar=parcalar)
-    for x0, gw, bit in _foto_onbellek["parcalar"]:
-        for y in range(H):
-            for x in range(gw):
-                if bit[y * gw + x]:
-                    e.nokta(x0 + x, y)
+        kutu = kirp.get(f)
+        oran = (kutu[2] - kutu[0]) / (kutu[3] - kutu[1]) if kutu else 2.0
+        gw = max(1, min(W, round(H * oran)))
+        try:
+            _foto_onbellek[f] = (gw, _foto_bitmap(os.path.join(FOTO_KLASOR, f), kutu, gw, H))
+        except Exception:
+            _foto_onbellek[f] = (0, [])
+    gw, bit = _foto_onbellek[f]
+    x0 = (W - gw) // 2
+    for y in range(H):
+        for x in range(gw):
+            if bit[y * gw + x]:
+                e.nokta(x0 + x, y)
     return e
 
 
@@ -505,7 +507,8 @@ def main():
         png_kaydet(ciz_takip(f, gecmis, kod="USD", baslik="DOLAR TAKIP"), "onizleme_dolar.png")
         for i, (ad, _, _) in enumerate(GRAFIK_URUNLER):
             png_kaydet(ciz_grafik(f, gecmis, i), f"onizleme_grafik_{ad.lower()}.png")
-        png_kaydet(ciz_foto(), "onizleme_foto.png")
+        for i in range(len(foto_listesi())):
+            png_kaydet(ciz_foto(i), f"onizleme_foto{i + 1}.png")
         print("onizlemeler yazildi")
         return
 
@@ -522,6 +525,7 @@ def main():
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
     SAYFA_SAYISI = 4
     urun = 0  # grafik sayfasindaki urun
+    foto = 0  # gosterilen fotograf
     sayfa = 0
     onceki = [False] * 4
     try:
@@ -535,15 +539,21 @@ def main():
                     hata = "BAGLANTI HATASI"
                 son = simdi
             # sayfalar yalnizca LCD altindaki tuslarla degisir:
-            # 1. tus fiyatlar (fiyatlardayken tekrar basis: fotograflar), 2. tus altin takip, 3. tus dolar takip,
+            # 1. tus fiyatlar; her yeni basis sirayla fotograflari gosterip fiyatlara doner, 2. tus altin takip, 3. tus dolar takip,
             # 4. tus grafik (grafikteyken her basis: altin > gumus > dolar > euro)
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
                     if i == 3 and sayfa == 3:
                         urun = (urun + 1) % len(GRAFIK_URUNLER)
-                    if i == 0 and sayfa == 0:
-                        sayfa = 4  # fotograflar
+                    if i == 0 and sayfa in (0, 4):
+                        # fiyatlar > foto 1 > foto 2 > ... > fiyatlar
+                        if sayfa == 0:
+                            sayfa, foto = 4, 0
+                        elif foto + 1 < len(foto_listesi()):
+                            foto += 1
+                        else:
+                            sayfa = 0
                     else:
                         sayfa = i
             onceki = tuslar
@@ -554,7 +564,7 @@ def main():
             elif sayfa == 2:
                 ekran = ciz_takip(fiyatlar, gecmis, hata, kod="USD", baslik="DOLAR TAKIP")
             elif sayfa == 4:
-                ekran = ciz_foto()
+                ekran = ciz_foto(foto)
             else:
                 ekran = ciz_grafik(fiyatlar, gecmis, urun, hata, int(simdi * 2) % 2 == 0)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(ekran.p)
