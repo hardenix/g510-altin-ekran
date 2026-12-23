@@ -295,108 +295,118 @@ def ciz_takip(fiyatlar, gecmis, hata=None, kod="XAU", baslik="ALTIN TAKIP"):
 GRAFIK_URUNLER = [("ALTIN", "XAU", 2), ("GUMUS", "XAG", 2), ("DOLAR", "USD", 4), ("EURO", "EUR", 4)]
 
 
+GRAFIK_BASLANGIC_SAAT = 8  # grafik bu saatten baslar (gece kayitlari seyrek)
+
+
 def ciz_grafik(fiyatlar, gecmis, urun=0, hata=None, yanik=True):
-    """Gun ici fiyat grafigi: noktali dolgu, kesikli acilis cizgisi,
-    yanip sonen guncel nokta, sagda gun en yuksek / en dusuk."""
+    """Gun ici fiyat grafigi: kalin fiyat cizgisi, seyrek noktali dolgu,
+    kesikli acilis cizgisi, en yuksek / en dusuk isaretleri, saat etiketleri."""
     ad, kod, ondalik = GRAFIK_URUNLER[urun % len(GRAFIK_URUNLER)]
     e = Ekran()
     noktalar = list(gecmis["noktalar"].get(kod, []))
     guncel = fiyatlar.get(kod)
     if guncel:
         noktalar.append([int(time.time()), sayi(guncel[1])])
+    # acilis: gunun ilk kaydi; grafik ise sabah GRAFIK_BASLANGIC_SAAT'ten itibaren
+    acilis = noktalar[0][1] if noktalar else None
+    bas = datetime.now().replace(hour=GRAFIK_BASLANGIC_SAAT, minute=0, second=0, microsecond=0)
+    if datetime.now() > bas:
+        sabah = [n for n in noktalar if n[0] >= bas.timestamp()]
+        if len(sabah) >= 2:
+            noktalar = sabah
 
     # ust satir: urun, guncel fiyat, acilisa gore degisim, saat
     e.yaz(0, 0, ad)
     if guncel:
         e.yaz(e.genislik(ad) + 4, 0, guncel[1])
-    if len(noktalar) >= 2:
-        _yuzde_yaz(e, 134, 0, (noktalar[-1][1] - noktalar[0][1]) / noktalar[0][1] * 100)
+    if guncel and acilis:
+        _yuzde_yaz(e, 134, 0, (sayi(guncel[1]) - acilis) / acilis * 100)
     e.yaz(W - 1, 0, datetime.now().strftime("%H:%M"), hiza="sag")
     if hata:
         e.dolgu(W - 21, 0, W - 1, 4, 0)
         e.yaz(W - 3, 0, "!")
 
-    X0, X1, Y0, Y1 = 0, 127, 8, 38   # grafik alani
+    X0, X1, Y0, Y1 = 0, 125, 8, 33   # grafik alani
     if len(noktalar) < 2:
-        e.yaz(X0 + 30, 21, "VERI TOPLANIYOR")
+        e.yaz(X0 + 30, 19, "VERI TOPLANIYOR")
         return e
 
     t0, t1 = noktalar[0][0], noktalar[-1][0]
     if t1 - t0 < 60:
         t1 = t0 + 60
-    lo = min(n[1] for n in noktalar)
-    hi = max(n[1] for n in noktalar)
-    aralik = (hi - lo) or hi * 0.0001 or 1
+    degerler = [n[1] for n in noktalar] + ([acilis] if acilis else [])
+    lo, hi = min(n[1] for n in noktalar), max(n[1] for n in noktalar)
+    alt, ust = min(degerler), max(degerler)
+    pay = (ust - alt) * 0.08 or ust * 0.0001 or 1  # ust/alt kenarda biraz bosluk
+    alt, ust = alt - pay, ust + pay
 
     def px(t):
         return X0 + round((t - t0) / (t1 - t0) * (X1 - X0))
 
     def py(v):
-        return Y1 - round((v - lo) / aralik * (Y1 - Y0))
+        return Y1 - round((v - alt) / (ust - alt) * (Y1 - Y0))
 
-    # her piksel sutunu icin o araliktaki min / max / son deger
+    # her piksel sutunu icin son deger; aradaki bos sutunlar dogrusal doldurulur
     sutun = {}
     for t, v in noktalar:
-        x = px(t)
-        mn, mx, _ = sutun.get(x, (v, v, v))
-        sutun[x] = (min(mn, v), max(mx, v), v)
+        sutun[px(t)] = v
     xs = sorted(sutun)
-    # bos sutunlari dogrusal doldur (seyrek kayitlarda kopuk gorunmesin)
-    tam = {}
+    egri = {}
     for a, b in zip(xs, xs[1:]):
-        va, vb = sutun[a][2], sutun[b][2]
         for x in range(a, b):
-            k = (x - a) / (b - a)
-            v = va + (vb - va) * k
-            tam[x] = (min(v, sutun[x][0]) if x in sutun else v,
-                      max(v, sutun[x][1]) if x in sutun else v, v)
-    tam[xs[-1]] = sutun[xs[-1]]
+            egri[x] = sutun[a] + (sutun[b] - sutun[a]) * (x - a) / (b - a)
+    egri[xs[-1]] = sutun[xs[-1]]
 
-    # noktali dolgu (cizginin alti)
-    for x, (mn, mx, son) in tam.items():
-        for y in range(py(son) + 2, Y1 + 1):
-            if (x + y) % 3 == 0:
+    # seyrek noktali dolgu
+    for x, v in egri.items():
+        for y in range(py(v) + 2, Y1 + 1):
+            if x % 2 == 0 and (y + x // 2) % 3 == 0:
                 e.nokta(x, y)
     # kesikli acilis cizgisi
-    ya = py(noktalar[0][1])
-    for x in range(X0, X1 + 1):
-        if x % 4 < 2:
-            e.nokta(x, ya)
-    # fiyat cizgisi (sutun icindeki min-max araligi dikey cizilir)
+    if acilis:
+        ya = py(acilis)
+        for x in range(X0, X1 + 1):
+            if x % 5 < 2:
+                e.nokta(x, ya)
+    # kalin fiyat cizgisi (2 piksel)
     onceki = None
-    for x in sorted(tam):
-        mn, mx, son = tam[x]
-        ust, alt = py(mx), py(mn)
-        if onceki is not None:
-            ust, alt = min(ust, onceki), max(alt, onceki)
-        for y in range(ust, alt + 1):
-            e.nokta(x, y)
-        onceki = py(son)
-    # guncel nokta: yanip sonen 3x3 kare
+    for x in sorted(egri):
+        y = py(egri[x])
+        y1, y2 = (y, y) if onceki is None else (min(y, onceki), max(y, onceki))
+        for yy in range(y1, y2 + 1):
+            e.nokta(x, yy)
+            e.nokta(x, yy - 1)
+        onceki = y
+    # en yuksek / en dusuk kayitlar (sag panel icin)
+    nh = max(noktalar, key=lambda n: n[1])
+    nl = min(noktalar, key=lambda n: n[1])
+    # guncel nokta: yanip sonen kare
     sx, sy = xs[-1], py(noktalar[-1][1])
-    if yanik:
-        e.dolgu(max(X0, sx - 1), sy - 1, min(X1 + 1, sx + 1), sy + 1)
-    else:
-        e.dolgu(max(X0, sx - 1), sy - 1, min(X1 + 1, sx + 1), sy + 1, 0)
-        e.nokta(sx, sy)
+    e.dolgu(sx - 1, sy - 2, min(X1 + 1, sx + 1), sy + 1, 255 if yanik else 0)
 
-    # alt eksen: saat basi isaretleri ve uc saatler
+    # alt eksen + saat etiketleri
     for x in range(X0, X1 + 1):
-        e.nokta(x, Y1 + 1)
-    saat = datetime.fromtimestamp(t0).replace(minute=0, second=0, microsecond=0)
+        e.nokta(x, Y1 + 2)
+    saat = datetime.fromtimestamp(t0).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    adim = 1 if (t1 - t0) <= 5 * 3600 else 2 if (t1 - t0) <= 10 * 3600 else 3
     while saat.timestamp() <= t1:
-        if saat.timestamp() >= t0:
-            x = px(saat.timestamp())
-            e.nokta(x, Y1 + 2)
-            if saat.hour % 3 == 0:  # 3 saatte bir uzun isaret
-                e.nokta(x, Y1 + 3)
+        x = px(saat.timestamp())
+        e.nokta(x, Y1 + 3)
+        if saat.hour % adim == 0:
+            etiket = saat.strftime("%H")
+            gx = x - e.genislik(etiket) // 2
+            if 0 <= gx and gx + e.genislik(etiket) <= X1:
+                e.yaz(gx, Y1 + 5, etiket)
         saat += timedelta(hours=1)
 
-    # sag kenar: gun en yuksek / en dusuk
-    e.yaz(W - 1, Y0, tl(hi, ondalik), hiza="sag")
-    e.yaz(W - 1, Y0 + 7, "EN YUK", hiza="sag")
-    e.yaz(W - 1, Y1 - 10, "EN DUS", hiza="sag")
-    e.yaz(W - 1, Y1 - 3, tl(lo, ondalik), hiza="sag")
+    # sag panel: en yuksek (deger + saat), en dusuk (saat + deger)
+    SAG = W - 1
+    e.yaz(SAG, Y0, tl(hi, ondalik), hiza="sag")
+    e.ok(SAG - 20, Y0 + 7, True)
+    e.yaz(SAG, Y0 + 7, datetime.fromtimestamp(nh[0]).strftime("%H:%M"), hiza="sag")
+    e.ok(SAG - 20, Y1 - 6, False)
+    e.yaz(SAG, Y1 - 6, datetime.fromtimestamp(nl[0]).strftime("%H:%M"), hiza="sag")
+    e.yaz(SAG, Y1 + 1, tl(lo, ondalik), hiza="sag")
     return e
 
 
