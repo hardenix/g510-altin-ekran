@@ -32,13 +32,13 @@ def saat_yaz(d, x, y, t, renk=1):
 def orgu(d, x0, x1, y, t):
     """Akan sac orgusu (giyos) bezemesi, 5 px yuksek."""
     for x in range(x0, x1 + 1):
-        q = (x + t * 6) * math.pi / 6
+        q = (x + t * 1.5) * math.pi / 6
         a, b = round(2 * math.sin(q)), round(-2 * math.sin(q))
         ust_a = math.cos(q) > 0
         d.point((x, y + 2 + (a if ust_a else b)), 1)
         if abs(a) != 0 or ust_a:
             d.point((x, y + 2 + (b if ust_a else a)), 1)
-        if int(x + t * 6) % 6 == 3:
+        if int(x + t * 1.5) % 6 == 3:
             d.point((x, y + 2), 1)
 
 

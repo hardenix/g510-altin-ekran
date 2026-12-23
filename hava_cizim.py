@@ -188,7 +188,7 @@ def mini_ikon(tur, t):
     return im
 
 
-KAYMA_HIZI = 9  # piksel / saniye
+KAYMA_HIZI = 10  # piksel / saniye; g510_hava.KARE_SN ile karede tam 1 piksel
 
 
 @lru_cache(4)
@@ -206,6 +206,6 @@ def bilgi_bandi(im, x0, y, x1, bilgiler, t):
     en = x1 - x0 + 1
     serit = _serit("".join(b + "   •   " for b in bilgiler))
     bant = Image.new("1", (en, 11))
-    for x in range(-(int(t * KAYMA_HIZI) % serit.width), en, serit.width):
+    for x in range(-(round(t * KAYMA_HIZI) % serit.width), en, serit.width):
         bant.paste(serit, (x, 0))
     im.paste(bant, (x0, y))

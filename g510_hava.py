@@ -28,7 +28,7 @@ from hitit import ciz_kapi, ciz_kurs, ciz_tanrilar
 AYAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hava.json")
 YENILEME_SN = 900
 TEKRAR_SN = 120  # hata olursa
-KARE_SN = 1 / 12
+KARE_SN = 0.1
 API = ("https://api.open-meteo.com/v1/forecast?latitude={enlem}&longitude={boylam}"
        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
        "&hourly=temperature_2m,precipitation_probability"
@@ -97,9 +97,9 @@ def main():
     if "--onizleme" in sys.argv:
         h = hava_al(ayar)
         for i in range(4):
-            kareler = [ciz(i, ayar, h, None, n * 0.08) for n in range(75)]
+            kareler = [ciz(i, ayar, h, None, n * KARE_SN) for n in range(75)]
             buyuk = [k.convert("L").resize((W * 4, H * 4), Image.NEAREST) for k in kareler]
-            buyuk[0].save(f"onizleme_hava{i + 1}.gif", save_all=True, append_images=buyuk[1:], duration=80, loop=0)
+            buyuk[0].save(f"onizleme_hava{i + 1}.gif", save_all=True, append_images=buyuk[1:], duration=100, loop=0)
         print("onizlemeler yazildi")
         return
 
@@ -129,20 +129,22 @@ def main():
     else:
         threading.Thread(target=guncelle, daemon=True).start()
 
-    sayfa, acilis, onceki = 0, time.monotonic(), [False] * 4
+    sayfa, kare, onceki, sonraki = 0, 0, [False] * 4, time.monotonic()
     try:
         while True:
-            bas = time.monotonic()
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
-                    sayfa, acilis = i, bas
+                    sayfa, kare = i, 0
             onceki = tuslar
-            im = ciz(sayfa, ayar, veri["h"], veri["hata"], bas - acilis)
+            im = ciz(sayfa, ayar, veri["h"], veri["hata"], kare * KARE_SN)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(im.convert("L").tobytes())
             lcd.LogiLcdMonoSetBackground(tampon)
             lcd.LogiLcdUpdate()
-            time.sleep(max(0.01, KARE_SN - (time.monotonic() - bas)))
+            # sahne saati kare sayisiyla ilerler: kucuk gecikmeler yaziyi ziplatmaz
+            kare += 1
+            sonraki = max(sonraki + KARE_SN, time.monotonic())
+            time.sleep(max(0.001, sonraki - time.monotonic()))
     finally:
         lcd.LogiLcdShutdown()
 
