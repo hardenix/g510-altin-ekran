@@ -188,13 +188,21 @@ def mini_ikon(tur, t):
     return im
 
 
+@lru_cache(4)
+def _serit(yazi):
+    """Kayan yazinin tamami, bir kez cizilir."""
+    uz = int(YAZI.getlength(yazi))
+    im, d = tuval(uz, 11)
+    d.rectangle((0, 0, uz, 11), fill=1)
+    d.text((0, -2), yazi, font=YAZI, fill=0)
+    return im
+
+
 def kayan_yazi(im, x0, y, x1, yazi, t):
     """Alt bant: ters renkli kayan yazi."""
-    en, boy = x1 - x0 + 1, 11
-    bant, d = tuval(en, boy)
-    d.rectangle((0, 0, en, boy), fill=1)
-    uz = int(YAZI.getlength(yazi))
-    kay = int(t * 22) % uz
-    for x in range(-kay, en, uz):
-        d.text((x, -2), yazi, font=YAZI, fill=0)
+    en = x1 - x0 + 1
+    serit = _serit(yazi)
+    bant = Image.new("1", (en, 11))
+    for x in range(-(int(t * 22) % serit.width), en, serit.width):
+        bant.paste(serit, (x, 0))
     im.paste(bant, (x0, y))
