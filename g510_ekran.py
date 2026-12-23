@@ -244,9 +244,12 @@ def ciz_takip(fiyatlar, gecmis, hata=None):
     e.dolgu(0, 0, W - 1, 6)
     e.yaz(2, 1, "ALTIN TAKIP", 0)
     e.yaz(W - 3, 1, datetime.now().strftime("%H:%M"), 0, "sag")
-    AL, SAT = 112, 159
+    # her sutun: fiyat (sag kenari x) + saat (sag kenari x + 22)
+    AL, SAT = 82, 137
     e.yaz(AL, 8, "AL", hiza="sag")
     e.yaz(SAT, 8, "SAT", hiza="sag")
+    e.yaz(AL + 22, 8, "SAAT", hiza="sag")
+    e.yaz(SAT + 22, 8, "SAAT", hiza="sag")
     for x in range(0, W, 2):
         e.nokta(x, 14)
     xau = fiyatlar.get("XAU")
@@ -255,9 +258,13 @@ def ciz_takip(fiyatlar, gecmis, hata=None):
     sutunlar = [(AL, "XAU", xau[1] if xau else None),
                 (SAT, "XAU_ALIS", xau[0] if xau else None)]
     e.yaz(0, 16, "SIMDI")
-    e.yaz(0, 23, "GUN EN DUSUK")
-    e.yaz(0, 30, "GUN EN YUKSEK")
-    e.yaz(0, 37, "DIPTEN UZAKLIK")
+    e.yaz(0, 23, "EN DUSUK")
+    e.yaz(0, 30, "EN YUKSEK")
+    e.yaz(0, 37, "DIPTEN")
+
+    def saat(n):
+        return datetime.fromtimestamp(n[0]).strftime("%H:%M")
+
     for x, anahtar, guncel in sutunlar:
         noktalar = list(gecmis["noktalar"].get(anahtar, []))
         if guncel:  # en guncel fiyat da hesaba katilsin
@@ -267,12 +274,14 @@ def ciz_takip(fiyatlar, gecmis, hata=None):
             for y in (16, 23, 30, 37):
                 e.yaz(x, y, "-", hiza="sag")
             continue
-        dusuk = min(n[1] for n in noktalar)
-        yuksek = max(n[1] for n in noktalar)
-        e.yaz(x, 23, tl(dusuk), hiza="sag")
-        e.yaz(x, 30, tl(yuksek), hiza="sag")
+        dusuk = min(noktalar, key=lambda n: n[1])
+        yuksek = max(noktalar, key=lambda n: n[1])
+        e.yaz(x, 23, tl(dusuk[1]), hiza="sag")
+        e.yaz(x + 22, 23, saat(dusuk), hiza="sag")
+        e.yaz(x, 30, tl(yuksek[1]), hiza="sag")
+        e.yaz(x + 22, 30, saat(yuksek), hiza="sag")
         if guncel:  # dipten ne kadar uzakta
-            _yuzde_yaz(e, x, 37, (sayi(guncel) - dusuk) / dusuk * 100)
+            _yuzde_yaz(e, x, 37, (sayi(guncel) - dusuk[1]) / dusuk[1] * 100)
         else:
             e.yaz(x, 37, "-", hiza="sag")
     if hata:
