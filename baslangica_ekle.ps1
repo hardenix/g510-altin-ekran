@@ -9,7 +9,8 @@ $sh = New-Object -ComObject WScript.Shell
 $programlar = @(
     @{ Ad = "G510 Altin Ekrani"; Betik = "g510_ekran.py"; Aciklama = "G510 LCD - Dunya Katilim fiyatlari" },
     @{ Ad = "G510 Fiyat RSS";    Betik = "g510_rss.py";   Aciklama = "Fiyat RSS sunucusu (127.0.0.1:8765)" },
-    @{ Ad = "G510 Fotograflar";  Betik = "g510_foto.py";  Aciklama = "G510 LCD - fotograflar" }
+    @{ Ad = "G510 Fotograflar";  Betik = "g510_foto.py";  Aciklama = "G510 LCD - fotograflar" },
+    @{ Ad = "G510 Hava Durumu";  Betik = "g510_hava.py";  Aciklama = "G510 LCD - hava durumu" }
 )
 
 foreach ($p in $programlar) {
