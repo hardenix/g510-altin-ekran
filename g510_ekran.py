@@ -18,7 +18,7 @@ import sys
 import time
 import urllib.request
 import zlib
-from datetime import datetime
+from datetime import datetime, timedelta
 
 W, H = 160, 43
 YENILEME_SN = 120
@@ -290,6 +290,116 @@ def ciz_takip(fiyatlar, gecmis, hata=None, kod="XAU", baslik="ALTIN TAKIP"):
     return e
 
 
+# ---------------------------------------------------------------- tam ekran gun ici grafik
+
+GRAFIK_URUNLER = [("ALTIN", "XAU", 2), ("GUMUS", "XAG", 2), ("DOLAR", "USD", 4), ("EURO", "EUR", 4)]
+
+
+def ciz_grafik(fiyatlar, gecmis, urun=0, hata=None, yanik=True):
+    """Gun ici fiyat grafigi: noktali dolgu, kesikli acilis cizgisi,
+    yanip sonen guncel nokta, sagda gun en yuksek / en dusuk."""
+    ad, kod, ondalik = GRAFIK_URUNLER[urun % len(GRAFIK_URUNLER)]
+    e = Ekran()
+    noktalar = list(gecmis["noktalar"].get(kod, []))
+    guncel = fiyatlar.get(kod)
+    if guncel:
+        noktalar.append([int(time.time()), sayi(guncel[1])])
+
+    # ust satir: urun, guncel fiyat, acilisa gore degisim, saat
+    e.yaz(0, 0, ad)
+    if guncel:
+        e.yaz(e.genislik(ad) + 4, 0, guncel[1])
+    if len(noktalar) >= 2:
+        _yuzde_yaz(e, 134, 0, (noktalar[-1][1] - noktalar[0][1]) / noktalar[0][1] * 100)
+    e.yaz(W - 1, 0, datetime.now().strftime("%H:%M"), hiza="sag")
+    if hata:
+        e.dolgu(W - 21, 0, W - 1, 4, 0)
+        e.yaz(W - 3, 0, "!")
+
+    X0, X1, Y0, Y1 = 0, 127, 8, 38   # grafik alani
+    if len(noktalar) < 2:
+        e.yaz(X0 + 30, 21, "VERI TOPLANIYOR")
+        return e
+
+    t0, t1 = noktalar[0][0], noktalar[-1][0]
+    if t1 - t0 < 60:
+        t1 = t0 + 60
+    lo = min(n[1] for n in noktalar)
+    hi = max(n[1] for n in noktalar)
+    aralik = (hi - lo) or hi * 0.0001 or 1
+
+    def px(t):
+        return X0 + round((t - t0) / (t1 - t0) * (X1 - X0))
+
+    def py(v):
+        return Y1 - round((v - lo) / aralik * (Y1 - Y0))
+
+    # her piksel sutunu icin o araliktaki min / max / son deger
+    sutun = {}
+    for t, v in noktalar:
+        x = px(t)
+        mn, mx, _ = sutun.get(x, (v, v, v))
+        sutun[x] = (min(mn, v), max(mx, v), v)
+    xs = sorted(sutun)
+    # bos sutunlari dogrusal doldur (seyrek kayitlarda kopuk gorunmesin)
+    tam = {}
+    for a, b in zip(xs, xs[1:]):
+        va, vb = sutun[a][2], sutun[b][2]
+        for x in range(a, b):
+            k = (x - a) / (b - a)
+            v = va + (vb - va) * k
+            tam[x] = (min(v, sutun[x][0]) if x in sutun else v,
+                      max(v, sutun[x][1]) if x in sutun else v, v)
+    tam[xs[-1]] = sutun[xs[-1]]
+
+    # noktali dolgu (cizginin alti)
+    for x, (mn, mx, son) in tam.items():
+        for y in range(py(son) + 2, Y1 + 1):
+            if (x + y) % 3 == 0:
+                e.nokta(x, y)
+    # kesikli acilis cizgisi
+    ya = py(noktalar[0][1])
+    for x in range(X0, X1 + 1):
+        if x % 4 < 2:
+            e.nokta(x, ya)
+    # fiyat cizgisi (sutun icindeki min-max araligi dikey cizilir)
+    onceki = None
+    for x in sorted(tam):
+        mn, mx, son = tam[x]
+        ust, alt = py(mx), py(mn)
+        if onceki is not None:
+            ust, alt = min(ust, onceki), max(alt, onceki)
+        for y in range(ust, alt + 1):
+            e.nokta(x, y)
+        onceki = py(son)
+    # guncel nokta: yanip sonen 3x3 kare
+    sx, sy = xs[-1], py(noktalar[-1][1])
+    if yanik:
+        e.dolgu(max(X0, sx - 1), sy - 1, min(X1 + 1, sx + 1), sy + 1)
+    else:
+        e.dolgu(max(X0, sx - 1), sy - 1, min(X1 + 1, sx + 1), sy + 1, 0)
+        e.nokta(sx, sy)
+
+    # alt eksen: saat basi isaretleri ve uc saatler
+    for x in range(X0, X1 + 1):
+        e.nokta(x, Y1 + 1)
+    saat = datetime.fromtimestamp(t0).replace(minute=0, second=0, microsecond=0)
+    while saat.timestamp() <= t1:
+        if saat.timestamp() >= t0:
+            x = px(saat.timestamp())
+            e.nokta(x, Y1 + 2)
+            if saat.hour % 3 == 0:  # 3 saatte bir uzun isaret
+                e.nokta(x, Y1 + 3)
+        saat += timedelta(hours=1)
+
+    # sag kenar: gun en yuksek / en dusuk
+    e.yaz(W - 1, Y0, tl(hi, ondalik), hiza="sag")
+    e.yaz(W - 1, Y0 + 7, "EN YUK", hiza="sag")
+    e.yaz(W - 1, Y1 - 10, "EN DUS", hiza="sag")
+    e.yaz(W - 1, Y1 - 3, tl(lo, ondalik), hiza="sag")
+    return e
+
+
 # ---------------------------------------------------------------- onizleme PNG
 
 
@@ -331,6 +441,8 @@ def main():
         png_kaydet(ciz(f), "onizleme.png")
         png_kaydet(ciz_takip(f, gecmis), "onizleme_takip.png")
         png_kaydet(ciz_takip(f, gecmis, kod="USD", baslik="DOLAR TAKIP"), "onizleme_dolar.png")
+        for i, (ad, _, _) in enumerate(GRAFIK_URUNLER):
+            png_kaydet(ciz_grafik(f, gecmis, i), f"onizleme_grafik_{ad.lower()}.png")
         print("onizlemeler yazildi")
         return
 
@@ -345,7 +457,8 @@ def main():
     while not lcd.LogiLcdInit("Dunya Katilim Fiyatlar", 1):
         time.sleep(10)
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
-    SAYFA_SAYISI = 3
+    SAYFA_SAYISI = 4
+    urun = 0  # grafik sayfasindaki urun
     sayfa = 0
     onceki = [False] * 4
     try:
@@ -359,18 +472,23 @@ def main():
                     hata = "BAGLANTI HATASI"
                 son = simdi
             # sayfalar yalnizca LCD altindaki tuslarla degisir:
-            # 1. tus fiyatlar, 2. tus altin takip, 3. tus dolar takip, 4. tus sonraki sayfa
+            # 1. tus fiyatlar, 2. tus altin takip, 3. tus dolar takip,
+            # 4. tus grafik (grafikteyken her basis: altin > gumus > dolar > euro)
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
-                    sayfa = i if i < SAYFA_SAYISI else (sayfa + 1) % SAYFA_SAYISI
+                    if i == 3 and sayfa == 3:
+                        urun = (urun + 1) % len(GRAFIK_URUNLER)
+                    sayfa = i
             onceki = tuslar
             if sayfa == 0:
                 ekran = ciz(fiyatlar, hata)
             elif sayfa == 1:
                 ekran = ciz_takip(fiyatlar, gecmis, hata)
-            else:
+            elif sayfa == 2:
                 ekran = ciz_takip(fiyatlar, gecmis, hata, kod="USD", baslik="DOLAR TAKIP")
+            else:
+                ekran = ciz_grafik(fiyatlar, gecmis, urun, hata, int(simdi * 2) % 2 == 0)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(ekran.p)
             lcd.LogiLcdMonoSetBackground(tampon)
             lcd.LogiLcdUpdate()
