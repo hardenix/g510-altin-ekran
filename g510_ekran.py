@@ -410,6 +410,58 @@ def ciz_grafik(fiyatlar, gecmis, urun=0, hata=None, yanik=True):
     return e
 
 
+# ---------------------------------------------------------------- fotograf sayfasi
+# Fotograflar yalnizca bu bilgisayarda, fotolar/ klasorunde durur (GitHub'a gitmez).
+# fotolar/kirp.json: {"dosya.jpeg": [x0, y0, x1, y1]} ile yuz bolgesi secilebilir.
+FOTO_KLASOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fotolar")
+_foto_onbellek = {}
+
+
+def _foto_bitmap(yol, kutu, gw, gh):
+    from PIL import Image, ImageFilter, ImageOps
+    im = ImageOps.exif_transpose(Image.open(yol)).convert("L")
+    if kutu:
+        im = im.crop(tuple(kutu))
+    im = ImageOps.fit(im, (gw, gh), Image.LANCZOS)
+    im = ImageOps.equalize(ImageOps.autocontrast(im, cutoff=2)).filter(ImageFilter.SHARPEN)
+    return [1 if v else 0 for v in im.convert("1").convert("L").tobytes()]  # Floyd-Steinberg tarama
+
+
+def ciz_foto():
+    e = Ekran()
+    try:
+        dosyalar = sorted(f for f in os.listdir(FOTO_KLASOR)
+                          if f.lower().endswith((".jpg", ".jpeg", ".png")))
+    except OSError:
+        dosyalar = []
+    if not dosyalar:
+        e.yaz(W // 2 - 30, 18, "FOTOGRAF YOK")
+        return e
+    if _foto_onbellek.get("liste") != dosyalar:
+        liste = dosyalar
+        try:
+            kirp = json.load(open(os.path.join(FOTO_KLASOR, "kirp.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            kirp = {}
+        dosyalar = dosyalar[:2]
+        n = len(dosyalar)
+        gw = (W - (n - 1) * 2) // n
+        parcalar = []
+        for i, f in enumerate(dosyalar):
+            try:
+                parcalar.append((i * (gw + 2), gw,
+                                 _foto_bitmap(os.path.join(FOTO_KLASOR, f), kirp.get(f), gw, H)))
+            except Exception:
+                pass
+        _foto_onbellek.update(liste=liste, parcalar=parcalar)
+    for x0, gw, bit in _foto_onbellek["parcalar"]:
+        for y in range(H):
+            for x in range(gw):
+                if bit[y * gw + x]:
+                    e.nokta(x0 + x, y)
+    return e
+
+
 # ---------------------------------------------------------------- onizleme PNG
 
 
@@ -453,6 +505,7 @@ def main():
         png_kaydet(ciz_takip(f, gecmis, kod="USD", baslik="DOLAR TAKIP"), "onizleme_dolar.png")
         for i, (ad, _, _) in enumerate(GRAFIK_URUNLER):
             png_kaydet(ciz_grafik(f, gecmis, i), f"onizleme_grafik_{ad.lower()}.png")
+        png_kaydet(ciz_foto(), "onizleme_foto.png")
         print("onizlemeler yazildi")
         return
 
@@ -482,14 +535,17 @@ def main():
                     hata = "BAGLANTI HATASI"
                 son = simdi
             # sayfalar yalnizca LCD altindaki tuslarla degisir:
-            # 1. tus fiyatlar, 2. tus altin takip, 3. tus dolar takip,
+            # 1. tus fiyatlar (fiyatlardayken tekrar basis: fotograflar), 2. tus altin takip, 3. tus dolar takip,
             # 4. tus grafik (grafikteyken her basis: altin > gumus > dolar > euro)
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
                     if i == 3 and sayfa == 3:
                         urun = (urun + 1) % len(GRAFIK_URUNLER)
-                    sayfa = i
+                    if i == 0 and sayfa == 0:
+                        sayfa = 4  # fotograflar
+                    else:
+                        sayfa = i
             onceki = tuslar
             if sayfa == 0:
                 ekran = ciz(fiyatlar, hata)
@@ -497,6 +553,8 @@ def main():
                 ekran = ciz_takip(fiyatlar, gecmis, hata)
             elif sayfa == 2:
                 ekran = ciz_takip(fiyatlar, gecmis, hata, kod="USD", baslik="DOLAR TAKIP")
+            elif sayfa == 4:
+                ekran = ciz_foto()
             else:
                 ekran = ciz_grafik(fiyatlar, gecmis, urun, hata, int(simdi * 2) % 2 == 0)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(ekran.p)
