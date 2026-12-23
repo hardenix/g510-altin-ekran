@@ -22,7 +22,6 @@ from datetime import datetime
 
 W, H = 160, 43
 YENILEME_SN = 120
-SAYFA_SN = 10      # sayfalar arasinda otomatik gecis suresi
 DLL_PATH = r"C:\Program Files\Logitech Gaming Software\SDK\LCD\x64\LogitechLcd.dll"
 SITE = "https://dunyakatilim.com.tr"
 DOVIZ_URL = SITE + "/RemoteWidget/home-slider-fx?pageId=4&parentPageId=5974"
@@ -345,8 +344,8 @@ def main():
         time.sleep(10)
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
     SAYFA_SAYISI = 2
-    sayfa, sayfa_zaman, elle_zaman = 0, time.time(), 0.0
-    onceki = [False, False]
+    sayfa = 0
+    onceki = [False] * 4
     try:
         while True:
             simdi = time.time()
@@ -357,16 +356,13 @@ def main():
                 except Exception:
                     hata = "BAGLANTI HATASI"
                 son = simdi
-            # LCD altindaki tuslar: 1 onceki sayfa, 2 sonraki sayfa
-            tuslar = [lcd.LogiLcdIsButtonPressed(1), lcd.LogiLcdIsButtonPressed(2)]
-            for i in range(2):
+            # sayfalar yalnizca LCD altindaki tuslarla degisir:
+            # 1. tus fiyatlar, 2. tus altin takip, 3. ve 4. tus sonraki sayfa
+            tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
+            for i in range(4):
                 if tuslar[i] and not onceki[i]:
-                    sayfa = (sayfa + (1 if i == 1 else -1)) % SAYFA_SAYISI
-                    elle_zaman = simdi
+                    sayfa = i if i < SAYFA_SAYISI else (sayfa + 1) % SAYFA_SAYISI
             onceki = tuslar
-            # tusa 60 sn basilmadiysa SAYFA_SN saniyede bir otomatik gecis
-            if simdi - elle_zaman > 60 and simdi - sayfa_zaman >= SAYFA_SN:
-                sayfa, sayfa_zaman = (sayfa + 1) % SAYFA_SAYISI, simdi
             if sayfa == 0:
                 ekran = ciz(fiyatlar, hata)
             else:
