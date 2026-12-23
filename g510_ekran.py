@@ -414,7 +414,6 @@ def ciz_grafik(fiyatlar, gecmis, urun=0, hata=None, yanik=True):
 # Fotograflar yalnizca bu bilgisayarda, fotolar/ klasorunde durur (GitHub'a gitmez).
 # fotolar/kirp.json: {"dosya.jpeg": [x0, y0, x1, y1]} ile yuz bolgesi secilebilir.
 FOTO_KLASOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fotolar")
-_foto_onbellek = {}
 
 
 def _foto_bitmap(yol, kutu, gw, gh):
@@ -435,32 +434,36 @@ def foto_listesi():
         return []
 
 
-def ciz_foto(sira=0):
-    """Tek fotografi ekranin tam yuksekligine sigdirip ortalar."""
+def ciz_foto():
+    """Ilk iki fotografi tam yukseklikte yan yana cizer."""
     e = Ekran()
-    dosyalar = foto_listesi()
+    dosyalar = foto_listesi()[:2]
     if not dosyalar:
         e.yaz(W // 2 - 22, 18, "FOTOGRAF YOK")
         return e
-    f = dosyalar[sira % len(dosyalar)]
-    if f not in _foto_onbellek:
-        try:
-            kirp = json.load(open(os.path.join(FOTO_KLASOR, "kirp.json"), encoding="utf-8"))
-        except (OSError, ValueError):
-            kirp = {}
+    try:
+        with open(os.path.join(FOTO_KLASOR, "kirp.json"), encoding="utf-8") as d:
+            kirp = json.load(d)
+    except (OSError, ValueError):
+        kirp = {}
+    ara = 4
+    en_cok = (W - ara * (len(dosyalar) - 1)) // len(dosyalar)
+    parcalar = []
+    for f in dosyalar:
         kutu = kirp.get(f)
-        oran = (kutu[2] - kutu[0]) / (kutu[3] - kutu[1]) if kutu else 2.0
-        gw = max(1, min(W, round(H * oran)))
+        oran = (kutu[2] - kutu[0]) / (kutu[3] - kutu[1]) if kutu else 1.8
+        gw = max(1, min(en_cok, round(H * oran)))
         try:
-            _foto_onbellek[f] = (gw, _foto_bitmap(os.path.join(FOTO_KLASOR, f), kutu, gw, H))
+            parcalar.append((gw, _foto_bitmap(os.path.join(FOTO_KLASOR, f), kutu, gw, H)))
         except Exception:
-            _foto_onbellek[f] = (0, [])
-    gw, bit = _foto_onbellek[f]
-    x0 = (W - gw) // 2
-    for y in range(H):
-        for x in range(gw):
-            if bit[y * gw + x]:
-                e.nokta(x0 + x, y)
+            continue  # okunamayan dosyayi atla
+    x0 = (W - sum(gw for gw, _ in parcalar) - ara * (len(parcalar) - 1)) // 2
+    for gw, bit in parcalar:
+        for y in range(H):
+            for x in range(gw):
+                if bit[y * gw + x]:
+                    e.nokta(x0 + x, y)
+        x0 += gw + ara
     return e
 
 
@@ -507,8 +510,7 @@ def main():
         png_kaydet(ciz_takip(f, gecmis, kod="USD", baslik="DOLAR TAKIP"), "onizleme_dolar.png")
         for i, (ad, _, _) in enumerate(GRAFIK_URUNLER):
             png_kaydet(ciz_grafik(f, gecmis, i), f"onizleme_grafik_{ad.lower()}.png")
-        for i in range(len(foto_listesi())):
-            png_kaydet(ciz_foto(i), f"onizleme_foto{i + 1}.png")
+        png_kaydet(ciz_foto(), "onizleme_foto.png")
         print("onizlemeler yazildi")
         return
 
