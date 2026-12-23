@@ -7,8 +7,8 @@ dolar ve euro fiyatlarını gösterir.
   Windows'ta Logitech Gaming Software açıkken `pythonw g510_ekran.py` ile çalışır.
 - `g510_foto.py` – yerel `fotolar/` klasöründeki fotoğrafları ayrı bir LCD uygulamasında yan yana gösterir
   (Pillow gerekir; fotoğraflar depoya yüklenmez).
-- `g510_hava.py` – Hitit temalı, animasyonlu hava durumu uygulaması (4 sayfa: Güneş Kursu, 5 gün,
-  Yazılıkaya'nın 12 tanrısı, Aslanlı Kapı). Çizimler `hitit.py` ve `hava_cizim.py` dosyalarında.
+- `g510_hava.py` – animasyonlu hava durumu uygulaması (4 sayfa: Güneş Kursu, 5 gün, sade, güneşin yolu).
+  Çizimler `hava_sayfalar.py` ve `hava_cizim.py` dosyalarında.
   Veri: [Open-Meteo](https://open-meteo.com/). Pillow gerekir; şehir yerel `hava.json` dosyasından okunur:
   `{"sehir": "Ankara", "enlem": 39.92, "boylam": 32.85}`
 - `toplayici.py` + `.github/workflows/topla.yml` – GitHub Actions ile fiyatları

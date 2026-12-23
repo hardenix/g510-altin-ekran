@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Hava Durumu uygulamasinin ortak cizim parcalari: yazi, bulut, gunes, ay, yagis, simgeler."""
+"""Hava Durumu uygulamasinin ortak cizim parcalari: yazi, bulut, gunes, ay, simgeler."""
 import math
-import random
 from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -12,18 +11,6 @@ YAZI = ImageFont.truetype("tahoma.ttf", 11)
 KALIN = ImageFont.truetype("tahomabd.ttf", 11)
 ORTA = ImageFont.truetype("tahomabd.ttf", 15)
 BUYUK = ImageFont.truetype("tahomabd.ttf", 21)
-
-BULUTLAR = {  # (baslangic orani, y, en, boy, arka mi, hiz carpani)
-    "acik": [],
-    "az": [(0.55, 12, 20, 8, False, 1.0)],
-    "parcali": [(0.1, 3, 22, 8, True, 0.6), (0.45, 9, 28, 12, False, 1.0)],
-    "bulut": [(0.0, 0, 34, 11, True, 0.5), (0.5, 1, 30, 10, True, 0.6), (0.2, 6, 32, 12, False, 1.0),
-              (0.72, 4, 26, 10, False, 0.8)],
-    "sis": [(0.3, 2, 34, 11, True, 0.4)],
-}
-BULUTLAR["yagmur"] = BULUTLAR["kar"] = BULUTLAR["firtina"] = [
-    (0.0, -2, 36, 11, True, 0.4), (0.5, -2, 36, 11, True, 0.5),
-    (0.15, 0, 34, 12, False, 0.8), (0.65, -1, 32, 12, False, 0.8)]
 
 
 def durum(kod):
@@ -39,13 +26,6 @@ def durum(kod):
              85: ("kar", "Kar sağanağı"), 86: ("kar", "Yoğun kar sağanağı"),
              95: ("firtina", "Gök gürültülü"), 96: ("firtina", "Dolulu fırtına"), 99: ("firtina", "Dolulu fırtına")}
     return tablo.get(kod, ("bulut", "Bulutlu"))
-
-
-def siddet(kod):
-    """Yagmur / kar yogunlugu."""
-    if kod in (51, 56, 61, 66, 71, 80):
-        return 0.5
-    return 1.6 if kod in (55, 65, 67, 75, 82, 86, 99) else 1.0
 
 
 def tuval(w=W, h=H):
@@ -122,36 +102,6 @@ def gunes(d, cx, cy, r, t):
 def ay(d, cx, cy, r):
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=1)
     d.ellipse((cx - r + r * 0.75, cy - r - 1, cx + r + r * 0.75, cy + r - 1), fill=0)
-
-
-def yildizlar(d, w, h, t):
-    rast = random.Random(7)
-    for i in range(w // 6):
-        x, y, f = rast.randrange(w), rast.randrange(h), rast.random() * 6
-        p = math.sin(t * 1.5 + f)
-        if p > -0.5:
-            d.point((x, y), 1)
-        if p > 0.93:
-            d.point([(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)], 1)
-
-
-def yagis_ciz(im, tur, ruzgar, t, yogunluk, zemin):
-    """Tepesiz sahneler icin yagmur / kar; zemin: damlalarin durdugu satir."""
-    d = ImageDraw.Draw(im)
-    rast = random.Random(5)
-    w, boy, egim = im.width, zemin - 9, min(ruzgar / 25, 1.2)
-    if tur not in ("yagmur", "firtina", "kar"):
-        return
-    kar = tur == "kar"
-    for i in range(int(w / (3.2 if kar else 2.2) * yogunluk)):
-        x0, f, v = rast.randrange(w), rast.random(), (6 if kar else 38) + rast.random() * 8
-        yol = (f * boy + t * v) % boy
-        x = round(x0 + yol * egim + (2.5 * math.sin(t * 1.3 + f * 9) if kar else 0)) % w
-        y = round(9 + yol)
-        if kar:
-            d.rectangle((x, y, x + (i % 3 == 0), y + (i % 3 == 0)), fill=1)
-        else:
-            d.line((x, y, round(x + 2 * egim), y + 2), fill=1)
 
 
 def mini_ikon(tur, t):
