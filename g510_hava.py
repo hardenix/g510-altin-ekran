@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Logitech G510 LCD icin animasyonlu "Hava Durumu" uygulamasi (veri: open-meteo.com).
 
-1. tus: Gunes Kursu (simdi)      2. tus: 5 gun
+1. tus: sehir manzarasi          2. tus: 5 gun
 3. tus: sade, buyuk sicaklik      4. tus: gunesin yolu
 Sehir yerel hava.json dosyasindan okunur (UTF-8):
   {"sehir": "Ankara", "enlem": 39.92, "boylam": 32.85}
@@ -23,7 +23,8 @@ from PIL import Image
 
 from g510_ekran import DLL_PATH, H, W
 from hava_cizim import KALIN, YAZI, durum, kucuk, mini_ikon, tuval
-from hava_sayfalar import ciz_kurs, ciz_sade, ciz_yol
+from hava_panorama import ciz_panorama
+from hava_sayfalar import ciz_sade, ciz_yol
 
 AYAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hava.json")
 YENILEME_SN = 900
@@ -84,7 +85,7 @@ def ciz(sayfa, ayar, h, hata, t):
         return ciz_sade(ayar["sehir"], h, t, hata)
     if sayfa == 3:
         return ciz_yol(ayar["sehir"], h, t, hata)
-    return ciz_kurs(ayar["sehir"], h, t, hata)
+    return ciz_panorama(ayar["sehir"], h, t, hata)
 
 
 def main():

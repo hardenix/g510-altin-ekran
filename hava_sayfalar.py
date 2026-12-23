@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Hava Durumu sayfalari: Gunes Kursu, Sade, Gunesin Yolu."""
+"""Hava Durumu sayfalari: Sade ve Gunesin Yolu."""
 import math
 from datetime import datetime
 
 from PIL import ImageFont
 
 from g510_ekran import H, W
-from hava_cizim import (BUYUK, KALIN, ORTA, YAZI, ay, bilgi_bandi, bulut, derece, durum, gunes, kucuk, mini_ikon,
-                        tuval)
+from hava_cizim import BUYUK, KALIN, YAZI, ay, bilgi_bandi, bulut, derece, durum, gunes, kucuk, tuval
 
 DEV = ImageFont.truetype("tahomabd.ttf", 28)
 
@@ -20,81 +19,6 @@ def bilgiler(h):
             f"Rüzgar {round(s['wind_speed_10m'])} km/sa",
             f"Nem %{round(s['relative_humidity_2m'])}",
             f"Gün batımı {g['sunset'][0][-5:]}")
-
-
-def saat_yaz(d, x, y, t, renk=1):
-    """Sag kenari x olan, iki noktasi yanip sonen saat."""
-    s = datetime.now()
-    kucuk(d, x - 10, y, f"{s:%H}", renk, "sag")
-    if t % 1 < 0.5:
-        kucuk(d, x - 8, y, ":", renk)
-    kucuk(d, x, y, f"{s:%M}", renk, "sag")
-
-
-def orgu(d, x0, x1, y, t):
-    """Akan sac orgusu (giyos) bezemesi, 5 px yuksek."""
-    for x in range(x0, x1 + 1):
-        q = (x + t * 1.5) * math.pi / 6
-        a, b = round(2 * math.sin(q)), round(-2 * math.sin(q))
-        ust_a = math.cos(q) > 0
-        d.point((x, y + 2 + (a if ust_a else b)), 1)
-        if abs(a) != 0 or ust_a:
-            d.point((x, y + 2 + (b if ust_a else a)), 1)
-        if int(x + t * 1.5) % 6 == 3:
-            d.point((x, y + 2), 1)
-
-
-# ---------------------------------------------------------------- 1. Gunes Kursu
-
-
-def ciz_kurs(sehir, h, t, hata=None):
-    """Halkanin ortasinda sicaklik; 24 isin = bugunun 24 saati (tepe 12:00), boyu = o saatin sicakligi."""
-    im, d = tuval()
-    s, g = h["current"], h["daily"]
-    cx, cy = 22, 21
-    sic = h["hourly"]["temperature_2m"][:24]
-    lo, hi = min(sic), max(sic)
-    simdi = datetime.fromisoformat(s["time"]).hour
-    acilis = min(1, t / 1.2)
-    for i, v in enumerate(sic):
-        a = math.radians(90 + i * 15)  # gece yarisi altta, saat yonunde
-        boy = (1 + 5.5 * (v - lo) / max(hi - lo, 1)) * acilis
-        if i == simdi and t % 0.8 < 0.4:
-            continue  # simdiki saat yanip soner
-        ca, sa = math.cos(a), math.sin(a)
-        if i < simdi:  # gecmis saatler noktali
-            for k in range(0, int(boy) + 1, 2):
-                d.point((round(cx + (15 + k) * ca), round(cy + (15 + k) * sa)), 1)
-        else:
-            d.line((round(cx + 15 * ca), round(cy + 15 * sa),
-                    round(cx + (15 + boy) * ca), round(cy + (15 + boy) * sa)), fill=1)
-    d.ellipse((cx - 13, cy - 13, cx + 13, cy + 13), fill=1)
-    d.ellipse((cx - 11, cy - 11, cx + 11, cy + 11), fill=0)
-    # halkada donen isilti
-    for k in range(3):
-        q = t * 1.6 + k * math.tau / 3
-        for e in range(4):
-            d.point((round(cx + 12 * math.cos(q + e * 0.09)), round(cy + 12 * math.sin(q + e * 0.09))), 0)
-    yazi = str(round(s["temperature_2m"]))
-    yt = ORTA if ORTA.getlength(yazi) < 19 else KALIN
-    en = int(yt.getlength(yazi))
-    d.text((cx - en // 2 - 1, cy - (10 if yt is ORTA else 7)), yazi, font=yt, fill=1)
-    if en < 17:
-        kucuk(d, cx - en // 2 + en, cy - 6, "*")
-
-    X = 50
-    d.text((X, -2), sehir, font=KALIN, fill=1)
-    saat_yaz(d, W - 2, 2, t)
-    if hata:
-        kucuk(d, W - 23, 2, "!", hiza="sag")
-    kucuk(d, X, 14, "^")
-    kucuk(d, X + 8, 14, derece(max(g["temperature_2m_max"][0], s["temperature_2m"])))
-    kucuk(d, X + 28, 14, "v")
-    kucuk(d, X + 36, 14, derece(min(g["temperature_2m_min"][0], s["temperature_2m"])))
-    im.paste(mini_ikon(durum(s["weather_code"])[0], t).crop((0, 0, 27, 17)), (W - 29, 9))
-    orgu(d, X, W - 34, 23, t)
-    bilgi_bandi(im, X - 2, H - 11, W - 1, bilgiler(h), t)
-    return im
 
 
 # ---------------------------------------------------------------- Sade

@@ -9,7 +9,6 @@ from g510_ekran import FONT, H, W
 
 YAZI = ImageFont.truetype("tahoma.ttf", 11)
 KALIN = ImageFont.truetype("tahomabd.ttf", 11)
-ORTA = ImageFont.truetype("tahomabd.ttf", 15)
 BUYUK = ImageFont.truetype("tahomabd.ttf", 21)
 
 
