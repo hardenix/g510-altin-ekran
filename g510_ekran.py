@@ -525,7 +525,6 @@ def main():
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
     SAYFA_SAYISI = 4
     urun = 0  # grafik sayfasindaki urun
-    foto = 0  # gosterilen fotograf
     sayfa = 0
     onceki = [False] * 4
     try:
@@ -539,23 +538,14 @@ def main():
                     hata = "BAGLANTI HATASI"
                 son = simdi
             # sayfalar yalnizca LCD altindaki tuslarla degisir:
-            # 1. tus fiyatlar; her yeni basis sirayla fotograflari gosterip fiyatlara doner, 2. tus altin takip, 3. tus dolar takip,
+            # 1. tus fiyatlar, 2. tus altin takip, 3. tus dolar takip,
             # 4. tus grafik (grafikteyken her basis: altin > gumus > dolar > euro)
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
                     if i == 3 and sayfa == 3:
                         urun = (urun + 1) % len(GRAFIK_URUNLER)
-                    if i == 0 and sayfa in (0, 4):
-                        # fiyatlar > foto 1 > foto 2 > ... > fiyatlar
-                        if sayfa == 0:
-                            sayfa, foto = 4, 0
-                        elif foto + 1 < len(foto_listesi()):
-                            foto += 1
-                        else:
-                            sayfa = 0
-                    else:
-                        sayfa = i
+                    sayfa = i
             onceki = tuslar
             if sayfa == 0:
                 ekran = ciz(fiyatlar, hata)
@@ -563,8 +553,6 @@ def main():
                 ekran = ciz_takip(fiyatlar, gecmis, hata)
             elif sayfa == 2:
                 ekran = ciz_takip(fiyatlar, gecmis, hata, kod="USD", baslik="DOLAR TAKIP")
-            elif sayfa == 4:
-                ekran = ciz_foto(foto)
             else:
                 ekran = ciz_grafik(fiyatlar, gecmis, urun, hata, int(simdi * 2) % 2 == 0)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(ekran.p)
