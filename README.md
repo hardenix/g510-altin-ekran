@@ -3,7 +3,7 @@
 Logitech G510 klavyesinin LCD ekranında Dünya Katılım Bankası'nın altın, gümüş,
 dolar ve euro fiyatlarını gösterir.
 
-- `g510_ekran.py` – klavye ekranı (3 sayfa: fiyatlar, gün içi trend, altın takip).
+- `g510_ekran.py` – klavye ekranı (2 sayfa: fiyatlar, altın takip).
   Windows'ta Logitech Gaming Software açıkken `pythonw g510_ekran.py` ile çalışır.
 - `toplayici.py` + `.github/workflows/topla.yml` – GitHub Actions ile fiyatları
   5 dakikada bir çekip `veri/YYYY-MM-DD.json` dosyalarına kaydeder; bilgisayar

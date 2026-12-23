@@ -22,8 +22,10 @@ def main():
     except FileNotFoundError:
         veri = {"tarih": simdi.strftime("%Y-%m-%d"), "noktalar": {}}
     ts = int(time.time())
-    for kod, (_, satis, _) in fiyatlar.items():
+    for kod, (alis, satis, _) in fiyatlar.items():
         veri["noktalar"].setdefault(kod, []).append([ts, sayi(satis)])
+        if kod == "XAU":  # altin takip sayfasinin SAT sutunu icin
+            veri["noktalar"].setdefault("XAU_ALIS", []).append([ts, sayi(alis)])
     with open(yol, "w", encoding="utf-8") as f:
         json.dump(veri, f, separators=(",", ":"))
     print(simdi.strftime("%H:%M"), {k: v[1] for k, v in fiyatlar.items()})

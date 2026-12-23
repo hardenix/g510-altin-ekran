@@ -22,7 +22,7 @@ from datetime import datetime
 
 W, H = 160, 43
 YENILEME_SN = 120
-SAYFA_SN = 10      # iki sayfa arasinda otomatik gecis suresi
+SAYFA_SN = 10      # sayfalar arasinda otomatik gecis suresi
 DLL_PATH = r"C:\Program Files\Logitech Gaming Software\SDK\LCD\x64\LogitechLcd.dll"
 SITE = "https://dunyakatilim.com.tr"
 DOVIZ_URL = SITE + "/RemoteWidget/home-slider-fx?pageId=4&parentPageId=5974"
@@ -160,10 +160,9 @@ def ciz(fiyatlar, hata=None):
     return e
 
 
-# ---------------------------------------------------------------- gun ici gecmis ve trend
+# ---------------------------------------------------------------- gun ici gecmis
 
 GECMIS_DOSYA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gecmis.json")
-ALARM_ESIK = 1.0        # acilisa gore |%| bunu gecerse satir adi ters renk yanar
 
 
 def sayi(metin):
@@ -216,77 +215,19 @@ def gecmise_ekle(g, fiyatlar):
         g.clear()
         g.update({"tarih": bugun, "noktalar": {}})
     simdi = int(time.time())
-    for kod, (_, satis, _) in fiyatlar.items():
+    for kod, (alis, satis, _) in fiyatlar.items():
         g["noktalar"].setdefault(kod, []).append([simdi, sayi(satis)])
+        if kod == "XAU":  # altin takip sayfasinin SAT sutunu icin
+            g["noktalar"].setdefault("XAU_ALIS", []).append([simdi, sayi(alis)])
     github_birlestir(g)
     with open(GECMIS_DOSYA, "w", encoding="utf-8") as f:
         json.dump(g, f)
-
-
-def acilisa_gore(noktalar):
-    """Gunun ilk kaydina gore yuzde degisim (veri yoksa None)."""
-    if not noktalar:
-        return None
-    acilis, son = noktalar[0][1], noktalar[-1][1]
-    return (son - acilis) / acilis * 100
 
 
 def _yuzde_yaz(e, x_sag, y, yuzde):
     metin = f"{abs(yuzde):.2f}".replace(".", ",")
     e.yaz(x_sag, y, metin, hiza="sag")
     e.ok(x_sag - e.genislik(metin) - 2, y, yuzde >= 0)
-
-
-def mini_grafik(e, x0, y0, gen, yuk, noktalar):
-    if len(noktalar) < 2:
-        for x in range(x0, x0 + gen, 3):
-            e.nokta(x, y0 + yuk // 2)
-        return
-    degerler = [n[1] for n in noktalar]
-    # genislige yeniden ornekle
-    orn = [degerler[min(len(degerler) - 1, i * len(degerler) // gen)] for i in range(gen)]
-    orn[-1] = degerler[-1]
-    lo, hi = min(orn), max(orn)
-    aralik = (hi - lo) or 1
-    onceki = None
-    for i, v in enumerate(orn):
-        py = y0 + yuk - 1 - round((v - lo) / aralik * (yuk - 1))
-        if onceki is not None:  # sutunlar arasini dikey bagla
-            for yy in range(min(onceki, py), max(onceki, py) + 1):
-                e.nokta(x0 + i, yy)
-        e.nokta(x0 + i, py)
-        onceki = py
-
-
-def ciz_trend(fiyatlar, gecmis, hata=None):
-    e = Ekran()
-    e.dolgu(0, 0, W - 1, 6)
-    e.yaz(2, 1, "GUN ICI TREND", 0)
-    e.yaz(W - 3, 1, datetime.now().strftime("%H:%M"), 0, "sag")
-    ACL, GRF0, GRF1 = 58, 66, 160
-    e.yaz(ACL, 9, "ACILIS", hiza="sag")
-    e.yaz(GRF0 + (GRF1 - GRF0) // 2 - 12, 9, "GRAFIK")
-    for x in range(0, W, 2):
-        e.nokta(x, 15)
-    satirlar = [("ALTIN", "XAU"), ("GUMUS", "XAG"), ("DOLAR", "USD"), ("EURO", "EUR")]
-    for i, (ad, kod) in enumerate(satirlar):
-        y = 17 + i * 7
-        noktalar = gecmis["noktalar"].get(kod, [])
-        acl = acilisa_gore(noktalar)
-        if acl is not None and abs(acl) >= ALARM_ESIK:  # buyuk hareket: ters renk
-            e.dolgu(0, y - 1, e.genislik(ad) + 1, y + 5)
-            e.yaz(1, y, ad, 0)
-        else:
-            e.yaz(0, y, ad)
-        if acl is None:
-            e.yaz(ACL, y, "-", hiza="sag")
-        else:
-            _yuzde_yaz(e, ACL, y, acl)
-        mini_grafik(e, GRF0, y, GRF1 - GRF0, 5, noktalar)
-    if hata:
-        e.dolgu(W - 9, 0, W - 1, 6, 0)
-        e.yaz(W - 5, 1, "!", 255)
-    return e
 
 
 # ---------------------------------------------------------------- altin takip
@@ -297,37 +238,43 @@ def tl(deger):
 
 
 def ciz_takip(fiyatlar, gecmis, hata=None):
+    """AL sutunu: altin alirsan odedigin (banka satis),
+    SAT sutunu: altin satarsan aldigin (banka alis)."""
     e = Ekran()
     e.dolgu(0, 0, W - 1, 6)
     e.yaz(2, 1, "ALTIN TAKIP", 0)
     e.yaz(W - 3, 1, datetime.now().strftime("%H:%M"), 0, "sag")
-    noktalar = gecmis["noktalar"].get("XAU", [])
-    xau = fiyatlar.get("XAU")
-    DEG, SAAT = 104, 159
-    # 1) simdi: alirsan / satarsan
-    if xau:
-        e.yaz(0, 9, "AL")
-        e.yaz(DEG - 46, 9, xau[1], hiza="sag")
-        e.yaz(DEG - 26, 9, "SAT")
-        e.yaz(SAAT, 9, xau[0], hiza="sag")
+    AL, SAT = 112, 159
+    e.yaz(AL, 8, "AL", hiza="sag")
+    e.yaz(SAT, 8, "SAT", hiza="sag")
     for x in range(0, W, 2):
-        e.nokta(x, 15)
-    # 2-3) gunun en dusugu / en yuksegi (banka satis fiyati, kaydedilenler)
-    if xau:  # en guncel fiyat da hesaba katilsin
-        noktalar = noktalar + [[int(time.time()), sayi(xau[1])]]
-    if noktalar:
-        dusuk = min(noktalar, key=lambda n: n[1])
-        yuksek = max(noktalar, key=lambda n: n[1])
-        for y, ad, n in ((17, "GUN EN DUSUK", dusuk), (24, "GUN EN YUKSEK", yuksek)):
-            e.yaz(0, y, ad)
-            e.yaz(DEG + 12, y, tl(n[1]), hiza="sag")
-            e.yaz(SAAT, y, datetime.fromtimestamp(n[0]).strftime("%H:%M"), hiza="sag")
-        if xau:  # dipten ne kadar uzakta
-            fark = (sayi(xau[1]) - dusuk[1]) / dusuk[1] * 100
-            e.yaz(0, 31, "DIPTEN UZAKLIK")
-            _yuzde_yaz(e, SAAT, 31, fark)
-    else:
-        e.yaz(0, 24, "VERI TOPLANIYOR")
+        e.nokta(x, 14)
+    xau = fiyatlar.get("XAU")
+    simdi = int(time.time())
+    # (sutun x, kayit anahtari, guncel fiyat)
+    sutunlar = [(AL, "XAU", xau[1] if xau else None),
+                (SAT, "XAU_ALIS", xau[0] if xau else None)]
+    e.yaz(0, 16, "SIMDI")
+    e.yaz(0, 23, "GUN EN DUSUK")
+    e.yaz(0, 30, "GUN EN YUKSEK")
+    e.yaz(0, 37, "DIPTEN UZAKLIK")
+    for x, anahtar, guncel in sutunlar:
+        noktalar = list(gecmis["noktalar"].get(anahtar, []))
+        if guncel:  # en guncel fiyat da hesaba katilsin
+            e.yaz(x, 16, guncel, hiza="sag")
+            noktalar.append([simdi, sayi(guncel)])
+        if not noktalar:
+            for y in (16, 23, 30, 37):
+                e.yaz(x, y, "-", hiza="sag")
+            continue
+        dusuk = min(n[1] for n in noktalar)
+        yuksek = max(n[1] for n in noktalar)
+        e.yaz(x, 23, tl(dusuk), hiza="sag")
+        e.yaz(x, 30, tl(yuksek), hiza="sag")
+        if guncel:  # dipten ne kadar uzakta
+            _yuzde_yaz(e, x, 37, (sayi(guncel) - dusuk) / dusuk * 100)
+        else:
+            e.yaz(x, 37, "-", hiza="sag")
     if hata:
         e.dolgu(W - 9, 0, W - 1, 6, 0)
         e.yaz(W - 5, 1, "!", 255)
@@ -373,7 +320,6 @@ def main():
     if "--onizleme" in sys.argv:
         f = banka_fiyatlari()
         png_kaydet(ciz(f), "onizleme.png")
-        png_kaydet(ciz_trend(f, gecmis), "onizleme_trend.png")
         png_kaydet(ciz_takip(f, gecmis), "onizleme_takip.png")
         print("onizlemeler yazildi")
         return
@@ -389,7 +335,7 @@ def main():
     while not lcd.LogiLcdInit("Dunya Katilim Fiyatlar", 1):
         time.sleep(10)
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
-    SAYFA_SAYISI = 3
+    SAYFA_SAYISI = 2
     sayfa, sayfa_zaman, elle_zaman = 0, time.time(), 0.0
     onceki = [False, False]
     try:
@@ -414,8 +360,6 @@ def main():
                 sayfa, sayfa_zaman = (sayfa + 1) % SAYFA_SAYISI, simdi
             if sayfa == 0:
                 ekran = ciz(fiyatlar, hata)
-            elif sayfa == 1:
-                ekran = ciz_trend(fiyatlar, gecmis, hata)
             else:
                 ekran = ciz_takip(fiyatlar, gecmis, hata)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(ekran.p)
