@@ -188,21 +188,26 @@ def mini_ikon(tur, t):
     return im
 
 
-@lru_cache(4)
-def _serit(yazi):
-    """Kayan yazinin tamami, bir kez cizilir."""
-    uz = int(YAZI.getlength(yazi))
-    im, d = tuval(uz, 11)
-    d.rectangle((0, 0, uz, 11), fill=1)
-    d.text((0, -2), yazi, font=YAZI, fill=0)
+BILGI_SN = 4.0  # her bilgi bu kadar durur
+GECIS_SN = 0.5
+
+
+@lru_cache(32)
+def _bilgi_resmi(yazi, en):
+    im, d = tuval(en, 11)
+    d.rectangle((0, 0, en, 11), fill=1)
+    d.text(((en - int(YAZI.getlength(yazi))) // 2, -2), yazi, font=YAZI, fill=0)
     return im
 
 
-def kayan_yazi(im, x0, y, x1, yazi, t):
-    """Alt bant: ters renkli kayan yazi."""
+def bilgi_bandi(im, x0, y, x1, bilgiler, t):
+    """Alt bant: bilgiler sirayla sabit durur, yenisi alttan yukari kayarak gelir."""
     en = x1 - x0 + 1
-    serit = _serit(yazi)
-    bant = Image.new("1", (en, 11))
-    for x in range(-(int(t * 22) % serit.width), en, serit.width):
-        bant.paste(serit, (x, 0))
+    i, gecen = int(t / BILGI_SN), t % BILGI_SN
+    bant = _bilgi_resmi(bilgiler[i % len(bilgiler)], en)
+    if i and gecen < GECIS_SN:
+        kay = round(11 * gecen / GECIS_SN)
+        yeni, bant = bant, Image.new("1", (en, 11))
+        bant.paste(_bilgi_resmi(bilgiler[(i - 1) % len(bilgiler)], en), (0, -kay))
+        bant.paste(yeni, (0, 11 - kay))
     im.paste(bant, (x0, y))

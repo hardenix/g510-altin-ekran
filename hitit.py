@@ -6,16 +6,18 @@ from datetime import datetime, timedelta
 from PIL import Image, ImageDraw, ImageFilter
 
 from g510_ekran import H, W
-from hava_cizim import (BULUTLAR, BUYUK, KALIN, ORTA, ay, bulut, derece, durum, gunes, kayan_yazi, kucuk,
+from hava_cizim import (BULUTLAR, BUYUK, KALIN, ORTA, ay, bilgi_bandi, bulut, derece, durum, gunes, kucuk,
                         mini_ikon, siddet, tuval, yagis_ciz, yildizlar)
 
 
-def bilgi_yazisi(h):
+def bilgiler(h):
     s, g = h["current"], h["daily"]
-    return (f"{durum(s['weather_code'])[1]}   •   Hissedilen {round(s['apparent_temperature'])}°   •   "
-            f"Yağış ihtimali %{round(g['precipitation_probability_max'][0] or 0)}   •   "
-            f"Rüzgar {round(s['wind_speed_10m'])} km/sa   •   Nem %{round(s['relative_humidity_2m'])}   •   "
-            f"Gün batımı {g['sunset'][0][-5:]}   •   ")
+    return (durum(s["weather_code"])[1],
+            f"Hissedilen {round(s['apparent_temperature'])}°",
+            f"Yağış ihtimali %{round(g['precipitation_probability_max'][0] or 0)}",
+            f"Rüzgar {round(s['wind_speed_10m'])} km/sa",
+            f"Nem %{round(s['relative_humidity_2m'])}",
+            f"Gün batımı {g['sunset'][0][-5:]}")
 
 
 def saat_yaz(d, x, y, t, renk=1):
@@ -89,7 +91,7 @@ def ciz_kurs(sehir, h, t, hata=None):
     kucuk(d, X + 36, 14, derece(min(g["temperature_2m_min"][0], s["temperature_2m"])))
     im.paste(mini_ikon(durum(s["weather_code"])[0], t).crop((0, 0, 27, 17)), (W - 29, 9))
     orgu(d, X, W - 34, 23, t)
-    kayan_yazi(im, X - 2, H - 11, W - 1, bilgi_yazisi(h), t)
+    bilgi_bandi(im, X - 2, H - 11, W - 1, bilgiler(h), t)
     return im
 
 
