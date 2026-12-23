@@ -216,8 +216,8 @@ def gecmise_ekle(g, fiyatlar):
     simdi = int(time.time())
     for kod, (alis, satis, _) in fiyatlar.items():
         g["noktalar"].setdefault(kod, []).append([simdi, sayi(satis)])
-        if kod == "XAU":  # altin takip sayfasinin SAT sutunu icin
-            g["noktalar"].setdefault("XAU_ALIS", []).append([simdi, sayi(alis)])
+        if kod in ("XAU", "USD"):  # takip sayfalarinin SAT sutunu icin
+            g["noktalar"].setdefault(kod + "_ALIS", []).append([simdi, sayi(alis)])
     github_birlestir(g)
     with open(GECMIS_DOSYA, "w", encoding="utf-8") as f:
         json.dump(g, f)
@@ -231,17 +231,18 @@ def _yuzde_yaz(e, x_sag, y, yuzde):
 
 # ---------------------------------------------------------------- altin takip
 
-def tl(deger):
+def tl(deger, ondalik=2):
     """6055.06 -> '6.055,06'"""
-    return f"{deger:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
+    return f"{deger:,.{ondalik}f}".replace(",", "#").replace(".", ",").replace("#", ".")
 
 
-def ciz_takip(fiyatlar, gecmis, hata=None):
+def ciz_takip(fiyatlar, gecmis, hata=None, kod="XAU", baslik="ALTIN TAKIP"):
     """AL sutunu: altin alirsan odedigin (banka satis),
     SAT sutunu: altin satarsan aldigin (banka alis)."""
     e = Ekran()
     e.dolgu(0, 0, W - 1, 6)
-    e.yaz(2, 1, "ALTIN TAKIP", 0)
+    e.yaz(2, 1, baslik, 0)
+    ondalik = 4 if kod == "USD" else 2
     e.yaz(W - 3, 1, datetime.now().strftime("%H:%M"), 0, "sag")
     # her sutun: fiyat (sag kenari x) + saat (sag kenari x + 22)
     AL, SAT = 82, 137
@@ -251,11 +252,11 @@ def ciz_takip(fiyatlar, gecmis, hata=None):
     e.yaz(SAT + 22, 8, "SAAT", hiza="sag")
     for x in range(0, W, 2):
         e.nokta(x, 14)
-    xau = fiyatlar.get("XAU")
+    xau = fiyatlar.get(kod)
     simdi = int(time.time())
     # (sutun x, kayit anahtari, guncel fiyat)
-    sutunlar = [(AL, "XAU", xau[1] if xau else None),
-                (SAT, "XAU_ALIS", xau[0] if xau else None)]
+    sutunlar = [(AL, kod, xau[1] if xau else None),
+                (SAT, kod + "_ALIS", xau[0] if xau else None)]
     e.yaz(0, 16, "SIMDI")
     e.yaz(0, 23, "EN DUSUK")
     e.yaz(0, 30, "EN YUKSEK")
@@ -275,9 +276,9 @@ def ciz_takip(fiyatlar, gecmis, hata=None):
             continue
         dusuk = min(noktalar, key=lambda n: n[1])
         yuksek = max(noktalar, key=lambda n: n[1])
-        e.yaz(x, 23, tl(dusuk[1]), hiza="sag")
+        e.yaz(x, 23, tl(dusuk[1], ondalik), hiza="sag")
         e.yaz(x + 22, 23, saat(dusuk), hiza="sag")
-        e.yaz(x, 30, tl(yuksek[1]), hiza="sag")
+        e.yaz(x, 30, tl(yuksek[1], ondalik), hiza="sag")
         e.yaz(x + 22, 30, saat(yuksek), hiza="sag")
         if guncel:  # dipten ne kadar uzakta
             _yuzde_yaz(e, x, 37, (sayi(guncel) - dusuk[1]) / dusuk[1] * 100)
@@ -329,6 +330,7 @@ def main():
         f = banka_fiyatlari()
         png_kaydet(ciz(f), "onizleme.png")
         png_kaydet(ciz_takip(f, gecmis), "onizleme_takip.png")
+        png_kaydet(ciz_takip(f, gecmis, kod="USD", baslik="DOLAR TAKIP"), "onizleme_dolar.png")
         print("onizlemeler yazildi")
         return
 
@@ -343,7 +345,7 @@ def main():
     while not lcd.LogiLcdInit("Dunya Katilim Fiyatlar", 1):
         time.sleep(10)
     fiyatlar, hata, son = {}, "VERI ALINIYOR", 0.0
-    SAYFA_SAYISI = 2
+    SAYFA_SAYISI = 3
     sayfa = 0
     onceki = [False] * 4
     try:
@@ -357,7 +359,7 @@ def main():
                     hata = "BAGLANTI HATASI"
                 son = simdi
             # sayfalar yalnizca LCD altindaki tuslarla degisir:
-            # 1. tus fiyatlar, 2. tus altin takip, 3. ve 4. tus sonraki sayfa
+            # 1. tus fiyatlar, 2. tus altin takip, 3. tus dolar takip, 4. tus sonraki sayfa
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
@@ -365,8 +367,10 @@ def main():
             onceki = tuslar
             if sayfa == 0:
                 ekran = ciz(fiyatlar, hata)
-            else:
+            elif sayfa == 1:
                 ekran = ciz_takip(fiyatlar, gecmis, hata)
+            else:
+                ekran = ciz_takip(fiyatlar, gecmis, hata, kod="USD", baslik="DOLAR TAKIP")
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(ekran.p)
             lcd.LogiLcdMonoSetBackground(tampon)
             lcd.LogiLcdUpdate()

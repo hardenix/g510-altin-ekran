@@ -24,8 +24,8 @@ def main():
     ts = int(time.time())
     for kod, (alis, satis, _) in fiyatlar.items():
         veri["noktalar"].setdefault(kod, []).append([ts, sayi(satis)])
-        if kod == "XAU":  # altin takip sayfasinin SAT sutunu icin
-            veri["noktalar"].setdefault("XAU_ALIS", []).append([ts, sayi(alis)])
+        if kod in ("XAU", "USD"):  # takip sayfalarinin SAT sutunu icin
+            veri["noktalar"].setdefault(kod + "_ALIS", []).append([ts, sayi(alis)])
     with open(yol, "w", encoding="utf-8") as f:
         json.dump(veri, f, separators=(",", ":"))
     print(simdi.strftime("%H:%M"), {k: v[1] for k, v in fiyatlar.items()})
