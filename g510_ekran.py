@@ -181,7 +181,7 @@ def gecmis_yukle():
     return {"tarih": bugun, "noktalar": {}}
 
 
-GITHUB_VERI = "https://raw.githubusercontent.com/hardenix/g510-altin-ekran/main/veri/{}.json"
+GITHUB_VERI = "https://raw.githubusercontent.com/hardenix/g510-klavye-ekrani/main/veri/{}.json"
 GITHUB_SN = 600  # GitHub kayitlarini en fazla 10 dakikada bir oku
 _github_son = [0.0]
 
