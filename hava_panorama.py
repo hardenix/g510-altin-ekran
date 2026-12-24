@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """Hava Durumu ilk sayfasi: saat, tarih, hava, bilgiler ve altta animasyonlu sehir silueti."""
 import math
+import os
 import random
 from datetime import datetime
 
-from PIL import ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from g510_ekran import FONT, H, W
-from hava_cizim import BUYUK, KALIN, ay, bulut, derece, durum, gunes, kucuk, mini_ikon, tuval
+from hava_cizim import BUYUK, KALIN, bulut, derece, durum, gunes, kucuk, mini_ikon, tuval
 from hava_sayfalar import uc_degerler
 
 SAAT = ImageFont.truetype("tahomabd.ttf", 14)
@@ -16,7 +17,8 @@ TR = {"Ç": ("C", "cengel"), "Ş": ("S", "cengel"), "Ğ": ("G", "cizgi"), "İ": 
       "Ö": ("O", "iki"), "Ü": ("U", "iki")}
 GOK_ACIK = ("acik", "az", "parcali")
 YILDIZLAR = ((44, 9), (76, 12), (45, 27), (116, 20), (115, 10), (117, 30))
-KEMERLER = (13, 19, 25)
+KULELER = (3, 28)
+KAPI = 35
 DALGA = (0, 0, 1, 1, 1, 2, 3, 3, 3, 4, 5, 5)
 BAYRAK = """
 ############
@@ -74,39 +76,23 @@ def agac(d, x, taban, boy):
     d.point((x, taban), 1)
 
 
-def tepe(d, x0, x1, yukseklik, kar):
-    """Kalin sirtli, altinda egimi izleyen golge cizgileri olan tepe; karda dolu beyaz."""
-    for x in range(x0, x1 + 1):
-        q = (x - x0) / (x1 - x0)
-        y = round(41.4 - yukseklik * max(0, math.sin(q * math.pi)) ** 1.15)
-        d.line((x, y - 1, x, 41), fill=0)
-        d.line((x, y, x, 41 if kar else min(41, y + 1)), fill=1)
-        if not kar:
-            if (0.2 < q < 0.4 or 0.42 < q < 0.8) and y + 3 <= 40:
-                d.point((x, y + 3), 1)
-            if 0.5 < q < 0.68 and y + 5 <= 40:
-                d.point((x, y + 5), 1)
-
-
-def kale(d):
-    def ust(x):
-        return 31 if x < 9 else 30 + round((x - 10) * 4 / 23)
-
-    for x in range(34):
-        d.line((x, ust(x), x, 41), fill=1)
-        if x % 3 != 2:  # mazgallar
-            d.point((x, ust(x) - 1), 1)
-    d.line((9, 28, 9, 41), fill=0)  # kose golgesi
-    d.rectangle((30, 33, 34, 41), fill=1)  # uc burc
-    d.line((29, 35, 29, 41), fill=0)
-    d.point([(30, 32), (32, 32), (34, 32)], 1)
-    d.point([(x, ust(x) + 3) for x in range(10, 29) if x % 4 != 1], 0)  # tas siralari
-    d.point([(1, 34), (2, 34), (4, 34), (5, 34), (7, 34), (11, 37), (17, 38), (23, 38), (32, 36), (32, 37)], 0)
-    d.rectangle((3, 38, 6, 41), fill=0)  # kapi ve kemerler
-    d.line((4, 37, 5, 37), fill=0)
-    for x in KEMERLER:
-        d.rectangle((x, 39, x + 2, 41), fill=0)
-        d.point((x + 1, 38), 0)
+def sur(d):
+    """Hattusa'nin kerpic suru: iki kule, ucgen disler, kucuk pencereler, kapi."""
+    d.rectangle((0, 37, 41, 41), fill=1)
+    for x in range(1, 42, 4):  # surun disleri
+        d.line((x - 1, 36, x + 1, 36), fill=1)
+        d.point((x, 35), 1)
+    d.line((0, 38, 41, 38), fill=0)
+    for a in KULELER:
+        d.rectangle((a - 1, 27, a + 11, 41), fill=0)
+        d.rectangle((a, 31, a + 10, 41), fill=1)
+        for x in (a + 1, a + 5, a + 9):
+            d.line((x - 1, 30, x + 1, 30), fill=1)
+            d.point((x, 29), 1)
+        d.line((a, 32, a + 10, 32), fill=0)
+        for x in (a + 2, a + 5, a + 8):  # pencereler
+            d.line((x, 34, x, 35), fill=0)
+    d.rectangle((KAPI, 38, KAPI + 2, 41), fill=0)
 
 
 def bayrak(d, x, y, t):
@@ -133,29 +119,109 @@ def kule(d, x, taban):
     d.line((x, taban - 1, x, taban), fill=0)
 
 
-def siluet(t, gunduz, tur):
+def resim(d, x, y, satirlar, kontur=True):
+    for sira in ((0, 1) if kontur else (1,)):
+        for dy, satir in enumerate(satirlar):
+            for dx, c in enumerate(satir):
+                if c == "#":
+                    if sira:
+                        d.point((x + dx, y + dy), 1)
+                    else:
+                        d.rectangle((x + dx - 1, y + dy - 1, x + dx + 1, y + dy + 1), fill=0)
+
+
+TRAKTOR = ("######......", "#....#...#..", "#....#...#..", "############", "############", "############", ".....#######")
+TEKER = ((".###.", "#...#", "#.#.#", "#...#", ".###."), (".###.", "#.#.#", "##.##", "#.#.#", ".###."))
+
+
+def serit(ad):
+    """sahneler/ klasorundeki hazir animasyonu kare kare (89x16) yukler."""
+    yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sahneler", ad + ".png")
+    with Image.open(yol) as f:
+        f = f.convert("1")
+        return [f.crop((0, y, 89, y + 16)) for y in range(0, f.height, 16)]
+
+
+SERITLER = {ad: serit(ad) for ad in ("kopru", "kuslar", "at_arabasi")}
+
+
+def tarla(d, t):
+    """Corum ovasi: ruzgarda sallanan bugday, bicerek ilerleyen traktor."""
+    trk = round(42 + t % 20 * 8)
+    for i, x in enumerate(range(57, 137, 3)):
+        if trk - 2 < x < trk + 14:
+            continue
+        if x < trk:  # bicilen yer aniz
+            d.point((x, 41), 1)
+            continue
+        e = round(math.sin(t * 2.5 - i * 0.5))
+        d.line((x, 39, x, 41), fill=1)
+        d.line((x + e, 36, x + e, 38), fill=1)
+        d.point([(x + e - 1, 37), (x + e + 1, 36)], 1)
+    resim(d, trk, 34, TRAKTOR, False)
+    d.rectangle((trk - 1, 37, trk + 4, 41), fill=0)
+    resim(d, trk - 1, 37, TEKER[int(t * 5) % 2], False)
+    d.rectangle((trk + 8, 39, trk + 10, 41), fill=1)
+    d.point((trk + 9, 40), 0)
+
+
+CUVAL = ("...#.#.#.#...", ".#.#.#.#.#.#.", ".............", "#############", ".###########.", "#############", "#############", ".###########.")
+KASE = ("....#.#.#....", "..#.#.#.#.#..", ".............", "#############", ".###########.", "..#########..", "....#####....")
+NOHUT = ((".###.", "##.##", "#####", "#####", ".###."), (".###.", "#####", "###.#", "#####", ".###."),
+         (".###.", "#####", "#####", "##.##", ".###."), (".###.", "#####", "#.###", "#####", ".###."))
+
+
+def leblebi(d, t):
+    """Corum leblebisi: cuvaldan cikan iri taneler yuvarlanip kaseye gider."""
+    for i in range(3):
+        f = (t * 0.25 + i / 3) % 1
+        zipla = round(2 * abs(math.sin(f * math.pi * 4)))
+        resim(d, round(65 + f * 27), 37 - zipla, NOHUT[int(f * 16) % 4], False)
+    d.rectangle((55, 33, 69, 41), fill=0)
+    resim(d, 56, 34, CUVAL, False)
+    d.rectangle((91, 34, 104, 41), fill=0)
+    resim(d, 91, 35, KASE, False)
+    kucuk_tr(d, 107, 35, "LEBLEBİ")
+
+
+SAHNELER = ("tarla", "leblebi", "kopru", "kuslar", "at_arabasi")
+
+
+def sahne_ciz(t, sahne):
     im, d = tuval()
-    tepe(d, 48, 104, 6, tur == "kar")
-    tepe(d, 88, 152, 8, tur == "kar")
-    kale(d)
-    bayrak(d, 21, 24, t)
-    kule(d, 40, 41)
-    for x, boy in ((47, 8), (54, 6), (139, 6), (146, 8), (154, 10)):
-        agac(d, x, 41, boy)
+    if sahne in SERITLER:  # tas kopru ve dere, kus surusu, at arabasi
+        kareler = SERITLER[sahne]
+        im.paste(kareler[int(t * 10 + 0.01) % len(kareler)], (51, 26))
+    else:
+        {"tarla": tarla, "leblebi": leblebi}[sahne](d, t)
+    im.paste(0, (0, 0, 48, H))
+    return im
+
+
+def siluet(t, gunduz, tur, sahne="kopru"):
+    im = sahne_ciz(t, sahne)
+    d = ImageDraw.Draw(im)
+    sur(d)
+    bayrak(d, 14, 26, t)
+    kule(d, 46, 41)
+    for x, boy in ((53, 6), (139, 6), (146, 8), (154, 10)):
+        if x > 140 or sahne == "tarla" or (x == 139 and sahne == "leblebi"):
+            agac(d, x, 41, boy)
     d.line((0, 42, W, 42), fill=1)
-    if not gunduz and t % 7 < 5:  # gece kemerlerde isik
-        for x in KEMERLER:
-            d.line((x + 1, 40, x + 1, 41), fill=1)
+    if tur == "kar":
+        d.line((48, 41, W, 41), fill=1)
+    if not gunduz and t % 7 < 5:  # gece pencerelerde isik
+        d.line((KAPI + 1, 39, KAPI + 1, 41), fill=1)
     return im
 
 
 def kuslar(im, yazilar, t):
-    """12 saniyede bir iki kus gecer: tepelere dogru suzulup yukselir, sehrin onunden, yazilarin arkasindan."""
+    """16 saniyede bir iki kus gecer; yazilarin arkasinda kalirlar."""
     d = ImageDraw.Draw(im)
-    f = t % 12
+    f = t % 16
     for k, (dx, dy) in enumerate(((0, 0), (-8, 2))):
-        x = round(f * 20 - 6 + dx)
-        y = round(28 + dy + 8 * math.exp(-((x - 80) / 28) ** 2))
+        x = round(f * 18 - 6 + dx)
+        y = round(28 + dy + x / 53)
         kutu = (max(0, x - 3), y - 2, min(W, x + 4), y + 3)
         if kutu[0] >= kutu[2] or yazilar.crop(kutu).getbbox():
             continue
@@ -166,26 +232,60 @@ def kuslar(im, yazilar, t):
         d.point(kanat, 1)
 
 
+def tane(d, x, y):
+    """Arti seklinde kar tanesi."""
+    d.point([(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)], 1)
+
+
 def yagis_ciz(im, sehir_im, kar, ruzgar, t):
-    """Yagmur / kar yalnizca bos gokyuzunde gorunur; kaleye, tepelere ve yazilara cizilmez."""
+    """Yagmur / kar yalnizca ortadaki bos gokyuzunde gorunur; kaleye ve sagdaki bilgilere hic yagmaz."""
     d = ImageDraw.Draw(im)
     rast = random.Random(3)
-    egim = min(ruzgar / 30, 0.8)
-    ust = [next((y for y in range(H) if sehir_im.getpixel((x, y))), H) for x in range(W)]
-    for _ in range(34):
-        x0, f, hiz = rast.randrange(W), rast.random(), (5 if kar else 26) + rast.random() * 5
+    egim = min(ruzgar / 30, 0.8) * (0.4 if kar else 1)
+    nokta = sehir_im.load()
+    ust = {x: next((y for y in range(H) if nokta[x, y]), H) for x in range(52, 118)}  # sehrin ust siniri
+    for i in range(26 if kar else 60):
+        x0, f, hiz = rast.randrange(W), rast.random(), (3 if kar else 26) + rast.random() * (2 if kar else 5)
         yol = (f * 17 + t * hiz) % 17
         y = int(24 + yol)
-        x = int(x0 + yol * egim + (1.5 * math.sin(t + f * 9) if kar else 0)) % W
-        if (43 < x < 118 and y < 34) or (x >= 119 and y < 31):
+        x = int(x0 + yol * egim + (2 * math.sin(t * 0.8 + f * 9) if kar else 0)) % W
+        if not 53 <= x < 116:  # solda kale, sagda bilgiler var
             continue
-        boy = 1 if kar else 2
-        # sehrin ustune en fazla bir piksel kala biter
-        if y + boy < ust[x] and im.crop((max(0, x - 1), y - 1, min(W, x + 2), y + boy + 1)).getbbox() is None:
-            d.line((x, y, x, y + boy - 1), fill=1)
+        r = 1 if kar and i % 3 else 0  # iri ve ufak taneler
+        alt = y + (r if kar else 1)
+        if alt >= min(ust[n] for n in range(x - r, x + r + 1)) - 1:
+            continue
+        if im.crop((x - r - 1, y - r - 1, x + r + 2, alt + 2)).getbbox() is None:
+            if r:
+                tane(d, x, y)
+            else:
+                d.line((x, y, x, alt), fill=1)
 
 
 # ---------------------------------------------------------------- sayfa
+
+
+def hilal(d, x, y, r):
+    """Uclari kivrilan dolgun hilal; ici, saga kaymis kucuk bir daire kadar bostur."""
+    ic, kay = r * 0.74, r * 0.42
+    for yy in range(y - r, y + r + 1):
+        for xx in range(x - r, x + r + 1):
+            if (xx - x) ** 2 + (yy - y) ** 2 <= (r + 0.3) ** 2 and (xx - x - kay) ** 2 + (yy - y) ** 2 > ic ** 2:
+                d.point((xx, yy), 1)
+
+
+def simsek(im, t):
+    """Dort saniyede bir: once zikzak simsek iner, sonra ekran iki kez parlar."""
+    f = t % 4
+    if 1.8 < f < 2.5:
+        d = ImageDraw.Draw(im)
+        yol = ((48, 8), (44, 15), (48, 16), (45, 25))  # saat kulesinin tepesine iner
+        n = 2 if f < 1.9 else 3 if f < 2.0 else 4
+        d.line(yol[:n], fill=1)
+        d.line([(x + 1, y) for x, y in yol[:n]], fill=1)
+    if 2.05 < f < 2.13 or 2.22 < f < 2.35:
+        im = ImageChops.invert(im)
+    return im
 
 
 def simge(tur, gunduz, t):
@@ -197,7 +297,11 @@ def simge(tur, gunduz, t):
         if gunduz:
             gunes(d, x, y, 4, t * 0.8)
         else:
-            ay(d, x, y, 6)
+            hilal(d, x - 2 if tur == "acik" else x, y, 8 if tur == "acik" else 7)
+            if tur == "acik":  # hilalin yaninda goz kirpan yildiz
+                d.point((20, 8), 1)
+                if t % 3 < 2.2:
+                    d.point([(19, 8), (21, 8), (20, 7), (20, 9)], 1)
         if tur == "az":
             bulut(im, 11 + sal, 9, 14, 7)
         elif tur == "parcali":
@@ -205,12 +309,18 @@ def simge(tur, gunduz, t):
     elif tur == "bulut":
         bulut(im, 1 - sal, 0, 17, 9, True)
         bulut(im, 5 + sal, 5, 20, 10)
+    elif tur == "kar":
+        for i, x in enumerate((7, 14, 21)):  # buluttan suzulen iri taneler
+            f = (t * 0.45 + i * 0.37) % 1
+            tane(d, x + round(math.sin(t * 1.2 + i * 2)), round(8 + f * 9))
+        d.rectangle((3, 4, 24, 9), fill=0)
+        bulut(im, 3, 0, 22, 9)
     else:
         im = mini_ikon(tur, t * 0.6)
     return im.crop((0, 0, 27, 17))
 
 
-def ciz_panorama(sehir, h, t, hata=None):
+def ciz_panorama(sehir, h, t, hata=None, sahne="kopru"):
     im, d = tuval()
     s, g, simdi = h["current"], h["daily"], datetime.now()
     tur, yazi = durum(s["weather_code"])
@@ -228,14 +338,20 @@ def ciz_panorama(sehir, h, t, hata=None):
         d.rectangle((20, y + 2, 21, y + 3), fill=1)
         d.rectangle((20, y + 6, 21, y + 7), fill=1)
     if t > 0.5:
-        kucuk(d, 21, 12, f"{simdi:%d.%m.%Y}", hiza="orta")
+        kucuk(d, 21, 11, f"{simdi:%d.%m.%Y}", hiza="orta")
     if t > 0.7:
         kucuk_tr(d, 21, 18, GUNLER[simdi.weekday()], "orta")
 
     # orta: sehir, simge, sicaklik, durum
-    en = int(KALIN.getlength(sehir))
-    x = 81 - en // 2
-    d.text((x, -2), sehir, font=KALIN, fill=1)
+    yazi = buyult(yazi)
+    dar = sahne in ("kuslar", "at_arabasi")  # altta resim var: hava yazisi baslikta sehirle sirayla gorunur
+    if dar and t % 9 > 5:
+        x, en = 81 - 36, 72
+        kucuk_tr(d, 81, 3, yazi, "orta")
+    else:
+        en = int(KALIN.getlength(sehir))
+        x = 81 - en // 2
+        d.text((x, -2), sehir, font=KALIN, fill=1)
     u = 1 - acilis(0.2, 0.8)
     if x > 53:
         d.line((x - 4 - round((x - 51) * u), 5, x - 4, 5), fill=1)
@@ -249,10 +365,9 @@ def ciz_panorama(sehir, h, t, hata=None):
     d.ellipse((x + en + 1, 10, x + en + 4, 13), outline=1)
     if birim:
         d.text((x + en + 6, 9), "C", font=KALIN, fill=1)
-    yazi = buyult(yazi)
     if t < 1.5:
         yazi = yazi[:int(t * 20)]
-    if yazi:
+    if yazi and not dar:
         kucuk_tr(d, 81, 28, yazi, "orta")
 
     # sag: en yuksek / en dusuk, yagis, ruzgar
@@ -287,14 +402,14 @@ def ciz_panorama(sehir, h, t, hata=None):
             if math.sin(t * 1.7 + i * 2) > -0.2:
                 d.point(nokta, 1)
     yazilar = im.copy()
-    sehir_im = siluet(t, gunduz, tur)
+    sehir_im = siluet(t, gunduz, tur, sahne)
     im.paste(1, (0, round(14 * acilis(0, 0.9))), sehir_im)
-    if gunduz and tur in GOK_ACIK + ("bulut",):
+    if gunduz and sahne not in SERITLER and tur in GOK_ACIK + ("bulut",):
         kuslar(im, yazilar, t)
     if tur in ("yagmur", "kar", "firtina"):
         yagis_ciz(im, sehir_im, tur == "kar", ruzgar, t)
-    if tur == "firtina" and (2.05 < t % 4 < 2.13 or 2.22 < t % 4 < 2.35):
-        im = ImageChops.invert(im)  # simsek
+    if tur == "firtina":
+        im = simsek(im, t)
     if hata:
         kucuk(ImageDraw.Draw(im), 43, 1, "!")
     return im

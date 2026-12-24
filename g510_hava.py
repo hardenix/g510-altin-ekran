@@ -2,12 +2,13 @@
 """Logitech G510 LCD icin animasyonlu "Hava Durumu" uygulamasi (veri: open-meteo.com).
 
 1. tus: sehir manzarasi          2. tus: 5 gun
+   (yeniden basinca siradaki manzara: tarla, leblebi, kopru, kuslar, at arabasi)
 3. tus: sade, buyuk sicaklik      4. tus: gunesin yolu
 Sehir yerel hava.json dosyasindan okunur (UTF-8):
   {"sehir": "Ankara", "enlem": 39.92, "boylam": 32.85}
 
   pythonw g510_hava.py              -> klavye ekraninda calisir
-  python  g510_hava.py --onizleme   -> onizleme_hava1..4.gif uretir
+  python  g510_hava.py --onizleme   -> onizleme_hava*.gif uretir
 Gereken: Pillow
 """
 import ctypes
@@ -23,7 +24,7 @@ from PIL import Image
 
 from g510_ekran import DLL_PATH, H, W
 from hava_cizim import KALIN, YAZI, durum, kucuk, mini_ikon, tuval
-from hava_panorama import ciz_panorama
+from hava_panorama import SAHNELER, ciz_panorama
 from hava_sayfalar import ciz_sade, ciz_yol
 
 AYAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hava.json")
@@ -76,7 +77,7 @@ def ciz_mesaj(mesaj):
     return im
 
 
-def ciz(sayfa, ayar, h, hata, t):
+def ciz(sayfa, ayar, h, hata, t, sahne=0):
     if h is None:
         return ciz_mesaj(hata or "Veri alınıyor...")
     if sayfa == 1:
@@ -85,7 +86,7 @@ def ciz(sayfa, ayar, h, hata, t):
         return ciz_sade(ayar["sehir"], h, t, hata)
     if sayfa == 3:
         return ciz_yol(ayar["sehir"], h, t, hata)
-    return ciz_panorama(ayar["sehir"], h, t, hata)
+    return ciz_panorama(ayar["sehir"], h, t, hata, SAHNELER[sahne])
 
 
 def main():
@@ -97,8 +98,8 @@ def main():
         pass
     if "--onizleme" in sys.argv:
         h = hava_al(ayar)
-        for i in range(4):
-            kareler = [ciz(i, ayar, h, None, n * KARE_SN) for n in range(75)]
+        for i, (sayfa, sahne) in enumerate([(0, n) for n in range(len(SAHNELER))] + [(1, 0), (2, 0), (3, 0)]):
+            kareler = [ciz(sayfa, ayar, h, None, n * KARE_SN, sahne) for n in range(80)]
             buyuk = [k.convert("L").resize((W * 4, H * 4), Image.NEAREST) for k in kareler]
             buyuk[0].save(f"onizleme_hava{i + 1}.gif", save_all=True, append_images=buyuk[1:], duration=100, loop=0)
         print("onizlemeler yazildi")
@@ -130,15 +131,17 @@ def main():
     else:
         threading.Thread(target=guncelle, daemon=True).start()
 
-    sayfa, kare, onceki, sonraki = 0, 0, [False] * 4, time.monotonic()
+    sayfa, sahne, kare, onceki, sonraki = 0, 0, 0, [False] * 4, time.monotonic()
     try:
         while True:
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
+                    if i == 0 and sayfa == 0:  # 1. tusa yeniden basinca siradaki manzara
+                        sahne = (sahne + 1) % len(SAHNELER)
                     sayfa, kare = i, 0
             onceki = tuslar
-            im = ciz(sayfa, ayar, veri["h"], veri["hata"], kare * KARE_SN)
+            im = ciz(sayfa, ayar, veri["h"], veri["hata"], kare * KARE_SN, sahne)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(im.convert("L").tobytes())
             lcd.LogiLcdMonoSetBackground(tampon)
             lcd.LogiLcdUpdate()
