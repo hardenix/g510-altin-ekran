@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """Bilgisayar uygulamasinin dort sayfasi.
 
-v: anlik degerler (cpu, gpu, ram, disk yuzde; isi derece; fan devir; bos GB; okunamayan deger None)
+v: anlik degerler (cpu, gpu, ram, disk yuzde; isi ekran kartinin, isi_cpu islemcinin sicakligi; fan devir; bos GB)
+   okunamayan deger None olur
 g: gecmis yuzde listeleri (cpu, gpu, ram), en yeni deger sonda
 """
 import math
 
-from g510_ekran import H, W
+from g510_ekran import FONT, H, W
 from hava_cizim import KALIN, kucuk, tuval
-from hava_panorama import kucuk_tr
+from hava_panorama import TR, kucuk_tr
 
 
 def grafik(d, x, y, en, boy, dizi):
@@ -20,6 +21,21 @@ def grafik(d, x, y, en, boy, dizi):
 
 def derece(isi):
     return "" if isi is None else f"{isi}*"
+
+
+def isili(ad, isi):
+    return ad if isi is None else f"{ad} {isi}*C"
+
+
+def isili_tr(d, cx, y, ad, isi):
+    """Turkce harfli ad + sicaklik, ortali."""
+    def en(yazi):
+        return sum((2 if c == "*" else len(FONT[TR.get(c, (c,))[0]].split()[0])) + 1 for c in yazi)
+
+    ek = derece(isi)
+    x = cx - (en(f"{ad} {ek}" if ek else ad) - 1) // 2
+    kucuk_tr(d, x, y, ad)
+    kucuk(d, x + en(ad + " "), y, ek)
 
 
 def devir(rpm):
@@ -48,7 +64,8 @@ def ciz_sablon(v, g, t):
     kucuk_tr(d, 80, 2, v["ad"], "orta")
     kucuk(d, W - 2, 2, v["saat"] if t % 2 < 1.4 else v["saat"].replace(":", " "), hiza="sag")
     d.line((0, 9, W, 9), fill=1)
-    for i, (ad, ek, dizi, deger) in enumerate((("CPU", "", "cpu", v["cpu"]), ("GPU", derece(v["isi"]), "gpu", v["gpu"]),
+    for i, (ad, ek, dizi, deger) in enumerate((("CPU", derece(v["isi_cpu"]), "cpu", v["cpu"]),
+                                               ("GPU", derece(v["isi"]), "gpu", v["gpu"]),
                                                ("RAM", "", "ram", v["ram"]), ("C:", "BOŞ", None, v["disk"]))):
         x = i * 40
         if i:
@@ -90,13 +107,10 @@ def kadran(im, d, cx, cy, r, p, kalin=4, cizgi=2):
 def ciz_kadran(v, g, t):
     """Uc ibreli gosterge: araba gosterge paneli gibi."""
     im, d = tuval()
-    for cx, ad, p in ((27, "İŞLEMCİ", v["cpu"]), (80, f"EKRAN {derece(v['isi'])}".strip(), v["gpu"]), (133, "RAM", v["ram"])):
+    for cx, ad, isi, p in ((27, "İŞLEMCİ", v["isi_cpu"], v["cpu"]), (80, "EKRAN", v["isi"], v["gpu"]), (133, "RAM", None, v["ram"])):
         kadran(im, d, cx, 22, 19, p)
         yuzde(d, cx, 26, p)
-        if "*" in ad:
-            kucuk(d, cx, 37, ad, hiza="orta")
-        else:
-            kucuk_tr(d, cx, 37, ad, "orta")
+        isili_tr(d, cx, 37, ad, isi)
     for x in (53, 107):
         for y in range(26, H, 2):
             d.point((x, y), 1)
@@ -152,7 +166,7 @@ def ciz_kadranli_sablon(v, g, t):
     kucuk_tr(d, 80, 2, v["ad"], "orta")
     kucuk(d, W - 2, 2, v["saat"] if t % 2 < 1.4 else v["saat"].replace(":", " "), hiza="sag")
     d.line((0, 9, W, 9), fill=1)
-    for i, (ad, p) in enumerate((("CPU", v["cpu"]), ("GPU" if v["isi"] is None else f"GPU {v['isi']}*C", v["gpu"]), ("RAM", v["ram"]))):
+    for i, (ad, p) in enumerate(((isili("CPU", v["isi_cpu"]), v["cpu"]), (isili("GPU", v["isi"]), v["gpu"]), ("RAM", v["ram"]))):
         cx = 20 + i * 40
         kucuk(d, cx, 11, ad, hiza="orta")
         kadran(im, d, cx, 31, 13, p, 3, 1)

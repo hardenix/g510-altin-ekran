@@ -14,7 +14,8 @@ dolar ve euro fiyatlarını gösterir.
   `{"sehir": "Ankara", "enlem": 39.92, "boylam": 32.85}`
 - `g510_bilgisayar.py` – bilgisayar durumu uygulaması: işlemci, ekran kartı, RAM, disk ve devrine göre dönen fan
   (4 sayfa, LCD tuşlarıyla geçilir; çizimler `bilgisayar_cizim.py` dosyasında). Ek program gerekmez; ekran kartı
-  yüzdesi, sıcaklığı ve fanı yalnızca AMD kartlarda okunur. Üstte görünecek ad isteğe bağlı yerel
+  yüzdesi, sıcaklığı ve fanı yalnızca AMD kartlarda; işlemci sıcaklığı yalnızca Intel işlemcilerde, Logitech
+  Gaming Software ile gelen LgCoreTemp sürücüsü kuruluysa okunur. Üstte görünecek ad isteğe bağlı yerel
   `bilgisayar.json` dosyasından alınır: `{"ad": "ADIM"}`
 - `toplayici.py` + `.github/workflows/topla.yml` – GitHub Actions ile fiyatları
   5 dakikada bir çekip `veri/YYYY-MM-DD.json` dosyalarına kaydeder; bilgisayar

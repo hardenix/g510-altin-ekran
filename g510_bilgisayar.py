@@ -3,7 +3,8 @@
 
 1. tus: dort sutun               2. tus: uc kadran
 3. tus: canli grafik ve fan      4. tus: kadranlar ve fan
-Ek program gerekmez: degerler Windows'tan, ekran karti sicakligi ve fani AMD surucusunden okunur.
+Ek program gerekmez: degerler Windows'tan, ekran karti sicakligi ve fani AMD surucusunden, islemci
+sicakligi Logitech yazilimiyla gelen LgCoreTemp surucusunden okunur.
 Ustte gorunecek ad yerel bilgisayar.json dosyasindan alinir (istege bagli, UTF-8): {"ad": "ADIM"}
 
   pythonw g510_bilgisayar.py            calistirir
@@ -12,6 +13,7 @@ Ustte gorunecek ad yerel bilgisayar.json dosyasindan alinir (istege bagli, UTF-8
 import ctypes
 import json
 import os
+import platform
 import random
 import shutil
 import sys
@@ -113,6 +115,52 @@ class AmdKart:
         return None if isi is None else round(isi / 1000), self._al("ADL2_OverdriveN_FanControl_Get", 3)
 
 
+class IslemciIsisi:
+    """Intel islemcinin sicakligi; Logitech Gaming Software'in kendi surucusunden (LgCoreTemp) okunur.
+
+    Surucuye yalnizca asagidaki iki kayit ve yalnizca 0. cekirdek sorulur: olmayan bir cekirdek
+    numarasi Windows'u cokertebilir. Surucu ya da Intel islemci yoksa deger None kalir.
+    """
+
+    KAYIT_OKU = 0xC3502084
+    UST_SINIR, PAKET = 0x1A2, 0x1B1
+
+    def __init__(self):
+        self.tutamac, self.tj, self.son, self.tekrar = None, 0, [], 0
+        self.k = k = ctypes.WinDLL("kernel32")
+        k.CreateFileW.restype = wintypes.HANDLE
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                  wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        k.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                      wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+
+    def _ac(self):
+        if "GenuineIntel" not in platform.processor() or time.monotonic() < self.tekrar:
+            return False
+        self.tekrar = time.monotonic() + 30  # surucu gec acilirsa yeniden dener
+        t = self.k.CreateFileW(r"\\.\lgHwAccess", 0x80000000, 3, None, 3, 0, None)
+        if t in (None, ctypes.c_void_p(-1).value):
+            return False
+        self.tutamac = t
+        self.tj = ((self._kayit(self.UST_SINIR) or 0) >> 16) & 0xFF
+        return True
+
+    def _kayit(self, no):
+        soru, cevap, n = (ctypes.c_uint32 * 2)(0, no), ctypes.c_uint64(0), wintypes.DWORD(0)
+        tamam = self.k.DeviceIoControl(self.tutamac, self.KAYIT_OKU, soru, 8, ctypes.byref(cevap), 8, ctypes.byref(n), None)
+        return cevap.value if tamam and n.value == 8 else None
+
+    def oku(self):
+        """Son iki saniyenin ortalamasi (derece)."""
+        if self.tutamac is None and not self._ac():
+            return None
+        x = self._kayit(self.PAKET)
+        if x is None or not x >> 31 & 1 or not 80 <= self.tj <= 115:
+            return None
+        self.son = (self.son + [self.tj - (x >> 16 & 0x7F)])[-4:]
+        return round(sum(self.son) / len(self.son))
+
+
 def ram_yuzde():
     b = Bellek()
     b.boy = ctypes.sizeof(b)
@@ -134,15 +182,15 @@ class Okuyucu(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.v = dict(cpu=0, gpu=None, ram=ram_yuzde(), isi=None, fan=None, disk=None, bos=None)
+        self.v = dict(cpu=0, gpu=None, ram=ram_yuzde(), isi=None, isi_cpu=None, fan=None, disk=None, bos=None)
         self.g = dict(cpu=[], gpu=[], ram=[])
 
     def run(self):
-        islemci, kart, disk_zamani, son_gpu = Islemci(), AmdKart(), 0, [None]
+        islemci, isi, kart, disk_zamani, son_gpu = Islemci(), IslemciIsisi(), AmdKart(), 0, [None]
         while True:
             yuk = kart.yuk(OKUMA_SN)  # bu kadar bekler
             v = dict(self.v)
-            v["cpu"], v["ram"] = islemci.oku(), ram_yuzde()
+            v["cpu"], v["isi_cpu"], v["ram"] = islemci.oku(), isi.oku(), ram_yuzde()
             son_gpu = [x for x in (son_gpu[-1], yuk) if x is not None] or [None]
             v["gpu"] = None if yuk is None else sum(son_gpu) / len(son_gpu)  # son bir saniye
             v["isi"], v["fan"] = kart.isi_fan()
