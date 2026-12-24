@@ -142,7 +142,7 @@ def serit(ad):
         return [f.crop((0, y, 89, y + 16)) for y in range(0, f.height, 16)]
 
 
-SERITLER = {ad: serit(ad) for ad in ("kopru", "kuslar", "at_arabasi")}
+SERITLER = {ad: serit(ad) for ad in ("kopru", "kuslar", "at_arabasi", "degirmen")}
 
 
 def tarla(d, t):
@@ -184,12 +184,12 @@ def leblebi(d, t):
     kucuk_tr(d, 107, 35, "LEBLEBİ")
 
 
-SAHNELER = ("tarla", "leblebi", "kopru", "kuslar", "at_arabasi")
+SAHNELER = ("tarla", "leblebi", "kopru", "kuslar", "at_arabasi", "degirmen")
 
 
 def sahne_ciz(t, sahne):
     im, d = tuval()
-    if sahne in SERITLER:  # tas kopru ve dere, kus surusu, at arabasi
+    if sahne in SERITLER:  # tas kopru ve dere, kus surusu, at arabasi, yel degirmeni
         kareler = SERITLER[sahne]
         im.paste(kareler[int(t * 10 + 0.01) % len(kareler)], (51, 26))
     else:
@@ -344,7 +344,7 @@ def ciz_panorama(sehir, h, t, hata=None, sahne="kopru"):
 
     # orta: sehir, simge, sicaklik, durum
     yazi = buyult(yazi)
-    dar = sahne in ("kuslar", "at_arabasi")  # altta resim var: hava yazisi baslikta sehirle sirayla gorunur
+    dar = sahne in ("kuslar", "at_arabasi", "degirmen")  # altta resim var: hava yazisi baslikta sehirle sirayla gorunur
     if dar and t % 9 > 5:
         x, en = 81 - 36, 72
         kucuk_tr(d, 81, 3, yazi, "orta")

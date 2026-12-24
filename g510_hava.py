@@ -2,7 +2,7 @@
 """Logitech G510 LCD icin animasyonlu "Hava Durumu" uygulamasi (veri: open-meteo.com).
 
 1. tus: sehir manzarasi          2. tus: 5 gun
-   (yeniden basinca siradaki manzara: tarla, leblebi, kopru, kuslar, at arabasi)
+   (yeniden basinca siradaki manzara: tarla, leblebi, kopru, kuslar, at arabasi, yel degirmeni)
 3. tus: sade, buyuk sicaklik      4. tus: gunesin yolu
 Sehir yerel hava.json dosyasindan okunur (UTF-8):
   {"sehir": "Ankara", "enlem": 39.92, "boylam": 32.85}
