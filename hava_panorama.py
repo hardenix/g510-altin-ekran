@@ -147,7 +147,7 @@ SERITLER = {ad: serit(ad) for ad in ("kopru", "kuslar", "at_arabasi", "degirmen"
 
 def tarla(d, t):
     """Corum ovasi: ruzgarda sallanan bugday, bicerek ilerleyen traktor."""
-    trk = round(42 + t % 20 * 8)
+    trk = 42 + round(t * 10) % 160  # her karede tam 1 nokta: takilmadan gider, 16 sn'de bir bastan baslar
     for i, x in enumerate(range(57, 137, 3)):
         if trk - 2 < x < trk + 14:
             continue
@@ -218,9 +218,9 @@ def siluet(t, gunduz, tur, sahne="kopru"):
 def kuslar(im, yazilar, t):
     """16 saniyede bir iki kus gecer; yazilarin arkasinda kalirlar."""
     d = ImageDraw.Draw(im)
-    f = t % 16
+    f = round(t * 10) % 160
     for k, (dx, dy) in enumerate(((0, 0), (-8, 2))):
-        x = round(f * 18 - 6 + dx)
+        x = 2 * f - 6 + dx  # her karede tam 2 nokta
         y = round(28 + dy + x / 53)
         kutu = (max(0, x - 3), y - 2, min(W, x + 4), y + 3)
         if kutu[0] >= kutu[2] or yazilar.crop(kutu).getbbox():

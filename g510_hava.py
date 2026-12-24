@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Logitech G510 LCD icin animasyonlu "Hava Durumu" uygulamasi (veri: open-meteo.com).
 
-1. tus: sehir manzarasi          2. tus: 5 gun
-   (yeniden basinca siradaki manzara: tarla, leblebi, kopru, kuslar, at arabasi, yel degirmeni)
+1. tus: sehir manzarasi, yeniden basinca siradaki (tarla, leblebi, kopru, kuslar, at arabasi, yel degirmeni)
+2. tus: manzaralar 16 saniyede bir kendiliginden degisir, yeniden basinca 5 gun
 3. tus: sade, buyuk sicaklik      4. tus: gunesin yolu
 Sehir yerel hava.json dosyasindan okunur (UTF-8):
   {"sehir": "Ankara", "enlem": 39.92, "boylam": 32.85}
@@ -31,6 +31,7 @@ AYAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hava.json")
 YENILEME_SN = 900
 TEKRAR_SN = 120  # hata olursa
 KARE_SN = 0.1
+DEGISIM_KARE = 160  # otomatik geciste bir manzaranin suresi: 16 sn (traktorun bir turu, seritlerin iki turu)
 API = ("https://api.open-meteo.com/v1/forecast?latitude={enlem}&longitude={boylam}"
        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
        "&hourly=temperature_2m,precipitation_probability"
@@ -89,6 +90,15 @@ def ciz(sayfa, ayar, h, hata, t, sahne=0):
     return ciz_panorama(ayar["sehir"], h, t, hata, SAHNELER[sahne])
 
 
+def tusa_bas(i, sayfa, sahne, oto):
+    """i. tusa basilinca yeni (sayfa, sahne, oto). oto: manzaralar kendiliginden degisiyor."""
+    if i == 0:  # otomatik gecisteyken o anki manzarada kalir, degilse siradakine gecer
+        return 0, sahne if oto or sayfa != 0 else (sahne + 1) % len(SAHNELER), False
+    if i == 1 and not oto:
+        return 0, (sahne + 1) % len(SAHNELER), True
+    return i, sahne, False
+
+
 def main():
     ayar = None
     try:
@@ -131,16 +141,16 @@ def main():
     else:
         threading.Thread(target=guncelle, daemon=True).start()
 
-    sayfa, sahne, kare, onceki, sonraki = 0, 0, 0, [False] * 4, time.monotonic()
+    sayfa, sahne, oto, kare, onceki, sonraki = 0, 0, False, 0, [False] * 4, time.monotonic()
     try:
         while True:
             tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
             for i in range(4):
                 if tuslar[i] and not onceki[i]:
-                    if i == 0 and sayfa == 0:  # 1. tusa yeniden basinca siradaki manzara
-                        sahne = (sahne + 1) % len(SAHNELER)
-                    sayfa, kare = i, 0
+                    (sayfa, sahne, oto), kare = tusa_bas(i, sayfa, sahne, oto), 0
             onceki = tuslar
+            if oto and kare and kare % DEGISIM_KARE == 0:
+                sahne = (sahne + 1) % len(SAHNELER)
             im = ciz(sayfa, ayar, veri["h"], veri["hata"], kare * KARE_SN, sahne)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(im.convert("L").tobytes())
             lcd.LogiLcdMonoSetBackground(tampon)
