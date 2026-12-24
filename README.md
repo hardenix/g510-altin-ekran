@@ -17,6 +17,8 @@ dolar ve euro fiyatlarını gösterir.
   yüzdesi, sıcaklığı ve fanı yalnızca AMD kartlarda; işlemci sıcaklığı yalnızca Intel işlemcilerde, Logitech
   Gaming Software ile gelen LgCoreTemp sürücüsü kuruluysa okunur. Üstte görünecek ad isteğe bağlı yerel
   `bilgisayar.json` dosyasından alınır: `{"ad": "ADIM"}`
+- `simgeli_exe.py` – Logitech'in uygulama listesinde Python simgesi yerine `simgeler/` klasöründeki simgeler görünsün
+  diye `programlar/` klasörüne kendi simgesi olan başlatıcılar üretir; `baslangica_ekle.ps1` kendisi çalıştırır
 - `toplayici.py` + `.github/workflows/topla.yml` – GitHub Actions ile fiyatları
   5 dakikada bir çekip `veri/YYYY-MM-DD.json` dosyalarına kaydeder; bilgisayar
   kapalıyken de gün içi geçmiş birikir.

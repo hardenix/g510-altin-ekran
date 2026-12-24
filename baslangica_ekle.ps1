@@ -14,10 +14,15 @@ $programlar = @(
     @{ Ad = "G510 Bilgisayar";   Betik = "g510_bilgisayar.py"; Aciklama = "G510 LCD - bilgisayar durumu" }
 )
 
+# Logitech listesinde kendi simgeleriyle gorunsunler diye programlar\*.exe (yoksa pythonw.exe kullanilir)
+& python (Join-Path $klasor "simgeli_exe.py")
+
 foreach ($p in $programlar) {
+    $exe = Join-Path $klasor ("programlar\" + $p.Ad + ".exe")
+    if (-not (Test-Path $exe)) { $exe = $pythonw }
     $yol = Join-Path $baslangic ($p.Ad + ".lnk")
     $l = $sh.CreateShortcut($yol)
-    $l.TargetPath = $pythonw
+    $l.TargetPath = $exe
     $l.Arguments = '"' + (Join-Path $klasor $p.Betik) + '"'
     $l.WorkingDirectory = $klasor
     $l.Description = $p.Aciklama
@@ -25,7 +30,7 @@ foreach ($p in $programlar) {
     Write-Host "Kisayol: $yol"
 
     # zaten calisiyorsa ikinci kopyayi acma
-    $calisiyor = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+    $calisiyor = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name LIKE 'G510 %.exe'" |
         Where-Object { $_.CommandLine -like ("*" + $p.Betik + "*") }
     if (-not $calisiyor) {
         Start-Process $yol

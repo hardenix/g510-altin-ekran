@@ -4,5 +4,6 @@ onizleme*.gif
 __pycache__/
 g510_fiyat.py
 fotolar/
+programlar/
 hava.json
 bilgisayar.json
