@@ -1,4 +1,4 @@
-# Windows acilisinda G510 altin ekranini, RSS sunucusunu ve fotograflari baslatan kisayollari
+# Windows acilisinda G510 programlarini (fiyatlar, RSS, fotograflar, hava, bilgisayar) baslatan kisayollari
 # olusturur ve hepsini hemen baslatir.
 # Calistirma:  powershell -ExecutionPolicy Bypass -File baslangica_ekle.ps1
 $klasor = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -10,7 +10,8 @@ $programlar = @(
     @{ Ad = "G510 Altin Ekrani"; Betik = "g510_ekran.py"; Aciklama = "G510 LCD - Dunya Katilim fiyatlari" },
     @{ Ad = "G510 Fiyat RSS";    Betik = "g510_rss.py";   Aciklama = "Fiyat RSS sunucusu (127.0.0.1:8765)" },
     @{ Ad = "G510 Fotograflar";  Betik = "g510_foto.py";  Aciklama = "G510 LCD - fotograflar" },
-    @{ Ad = "G510 Hava Durumu";  Betik = "g510_hava.py";  Aciklama = "G510 LCD - hava durumu" }
+    @{ Ad = "G510 Hava Durumu";  Betik = "g510_hava.py";  Aciklama = "G510 LCD - hava durumu" },
+    @{ Ad = "G510 Bilgisayar";   Betik = "g510_bilgisayar.py"; Aciklama = "G510 LCD - bilgisayar durumu" }
 )
 
 foreach ($p in $programlar) {
