@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Logitech G510 LCD icin "Bilgisayar" uygulamasi: islemci, ekran karti, RAM, disk, fan.
+"""Logitech G510 LCD icin "Bilgisayar" uygulamasi: islemci, ekran karti ve RAM kadranlari, donen fan.
 
-1. tus: dort sutun               2. tus: uc kadran
-3. tus: canli grafik ve fan      4. tus: kadranlar ve fan
 Ek program gerekmez: degerler Windows'tan, ekran karti sicakligi ve fani AMD surucusunden, islemci
 sicakligi Logitech yazilimiyla gelen LgCoreTemp surucusunden okunur.
 Ustte gorunecek ad yerel bilgisayar.json dosyasindan alinir (istege bagli, UTF-8): {"ad": "ADIM"}
@@ -15,21 +13,19 @@ import json
 import os
 import platform
 import random
-import shutil
 import sys
 import threading
 import time
 from ctypes import wintypes
 from datetime import datetime
 
-from bilgisayar_cizim import SAYFALAR, fan_adimi
+from bilgisayar_cizim import ciz, fan_adimi
 from g510_ekran import DLL_PATH, FONT, H, W
 from hava_panorama import TR, buyult
 
 AYAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bilgisayar.json")
 KARE_SN = 0.1
 OKUMA_SN = 0.5
-GECMIS = 110  # grafikte gorunen en fazla deger
 
 
 class Bellek(ctypes.Structure):
@@ -182,11 +178,10 @@ class Okuyucu(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.v = dict(cpu=0, gpu=None, ram=ram_yuzde(), isi=None, isi_cpu=None, fan=None, disk=None, bos=None)
-        self.g = dict(cpu=[], gpu=[], ram=[])
+        self.v = dict(cpu=0, gpu=None, ram=ram_yuzde(), isi=None, isi_cpu=None, fan=None)
 
     def run(self):
-        islemci, isi, kart, disk_zamani, son_gpu = Islemci(), IslemciIsisi(), AmdKart(), 0, [None]
+        islemci, isi, kart, son_gpu = Islemci(), IslemciIsisi(), AmdKart(), [None]
         while True:
             yuk = kart.yuk(OKUMA_SN)  # bu kadar bekler
             v = dict(self.v)
@@ -194,14 +189,6 @@ class Okuyucu(threading.Thread):
             son_gpu = [x for x in (son_gpu[-1], yuk) if x is not None] or [None]
             v["gpu"] = None if yuk is None else sum(son_gpu) / len(son_gpu)  # son bir saniye
             v["isi"], v["fan"] = kart.isi_fan()
-            if time.monotonic() >= disk_zamani:
-                disk_zamani = time.monotonic() + 60
-                try:
-                    c = shutil.disk_usage("C:\\")
-                    v["disk"], v["bos"] = 100 * c.used / c.total, round(c.free / 2**30)
-                except OSError:
-                    v["disk"] = v["bos"] = None
-            self.g = {k: (self.g[k] + [v[k] or 0])[-GECMIS:] for k in self.g}
             self.v = v
 
 
@@ -224,25 +211,18 @@ def main():
     lcd.LogiLcdInit.restype = ctypes.c_bool
     lcd.LogiLcdMonoSetBackground.argtypes = [ctypes.c_ubyte * (W * H)]
     lcd.LogiLcdMonoSetBackground.restype = ctypes.c_bool
-    lcd.LogiLcdIsButtonPressed.argtypes = [ctypes.c_int]
-    lcd.LogiLcdIsButtonPressed.restype = ctypes.c_bool
     while not lcd.LogiLcdInit("Bilgisayar", 1):
         time.sleep(10)
 
-    ad, sayfa, kare, aci, onceki = ad_oku(), 0, 0, 0.0, [False] * 4
+    ad, kare, aci = ad_oku(), 0, 0.0
     goster, sonraki = {}, time.monotonic()
     try:
         while True:
-            tuslar = [lcd.LogiLcdIsButtonPressed(1 << i) for i in range(4)]
-            for i in range(4):
-                if tuslar[i] and not onceki[i]:
-                    sayfa = i
-            onceki = tuslar
             v, simdi = okuyucu.v, datetime.now()
             goster = {k: yaklas(goster.get(k), v[k]) for k in ("cpu", "gpu", "ram")}
             aci += fan_adimi(v["fan"])  # devir artinca hizlanir, dusunce yavaslar
-            im = SAYFALAR[sayfa]({**v, **goster, "fan_aci": aci, "ad": ad, "tarih": f"{simdi:%d.%m.%Y}",
-                                  "saat": f"{simdi:%H:%M}"}, okuyucu.g, kare * KARE_SN)
+            im = ciz({**v, **goster, "fan_aci": aci, "ad": ad, "tarih": f"{simdi:%d.%m.%Y}",
+                      "saat": f"{simdi:%H:%M}"}, kare * KARE_SN)
             tampon = (ctypes.c_ubyte * (W * H)).from_buffer_copy(im.convert("L").tobytes())
             lcd.LogiLcdMonoSetBackground(tampon)
             lcd.LogiLcdUpdate()
