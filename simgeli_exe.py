@@ -8,6 +8,7 @@ yoksa hicbir sey yapmaz. Fotograflar uygulamasinin simgesi, varsa fotolar/ klaso
 fotograftan bu bilgisayarda uretilir (fotolar/simge_kirp.json: {"dosya": [x0, y0, x1, y1]}).
 """
 import ctypes
+import hashlib
 import io
 import json
 import os
@@ -68,11 +69,17 @@ def simge_al(ad):
     return Image.open(os.path.join(SIMGELER, ad + ".png")).convert("RGBA")
 
 
-def simge_kaynaklari(ad):
+def simge_izi(ad):
+    """Simgenin kaynak dosyalarinin ozeti; degisince program yeniden uretilir."""
     y = [os.path.join(SIMGELER, ad + ".png"), os.path.join(SIMGELER, "cerceve.png")]
     if ad == "fotograf":
         y += [os.path.join(FOTOLAR, f) for f in foto_dosyalari() + ["simge_kirp.json"]]
-    return [x for x in y if os.path.exists(x)]
+    ozet = hashlib.sha1()
+    for x in y:
+        if os.path.exists(x):
+            with open(x, "rb") as f:
+                ozet.update(f.read())
+    return ozet.hexdigest()
 
 
 def imzayi_sil(yol):
@@ -151,6 +158,12 @@ def main():
             python_ayni = f.read() == ayar
     except OSError:
         python_ayni = False
+    iz_yolu = os.path.join(HEDEF, "simgeler.json")
+    try:
+        with open(iz_yolu, encoding="utf-8") as f:
+            izler = json.load(f)
+    except (OSError, ValueError):
+        izler = {}
     os.makedirs(HEDEF, exist_ok=True)
     if not python_ayni:
         for d in ("python3.dll", f"python{sys.version_info[0]}{sys.version_info[1]}.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
@@ -158,13 +171,17 @@ def main():
                 shutil.copy2(os.path.join(kok, d), HEDEF)
     for ad, simge in PROGRAMLAR.items():
         yol = os.path.join(HEDEF, ad + ".exe")
-        if python_ayni and os.path.exists(yol) and os.path.getmtime(yol) >= max(map(os.path.getmtime, simge_kaynaklari(simge))):
+        iz = simge_izi(simge)
+        if python_ayni and os.path.exists(yol) and izler.get(ad) == iz:
             continue
         gecici = yol + ".yeni"
         shutil.copyfile(os.path.join(kok, "pythonw.exe"), gecici)
         imzayi_sil(gecici)
         simge_tak(gecici, simge_al(simge))
         os.replace(gecici, yol)
+        izler[ad] = iz
+        with open(iz_yolu, "w", encoding="utf-8") as f:
+            json.dump(izler, f, indent=1)
         print("Simgeli program:", ad)
     with open(ayar_yolu, "w", encoding="utf-8") as f:
         f.write(ayar)
